@@ -27,7 +27,12 @@ android {
         ?.replace("\"", "")
         ?.trim()
         .orEmpty()
-    val githubRepo = (System.getenv("GITHUB_REPO") ?: "").replace("\"", "").trim().ifEmpty { envFileRepo }
+    val githubRepo =
+      (System.getenv("GITHUB_REPO") ?: "")
+        .replace("\"", "")
+        .trim()
+        .ifEmpty { envFileRepo }
+        .ifEmpty { "flexxy-project/Flex-weather" }
     buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
