@@ -1,0 +1,43 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Light Liquid Glass Palette (crisp contrast against colorful atmospheric skies)
+val LightBgTop = Color(0xFF7DA9DF)
+val LightBgBottom = Color(0xFFC8DEF7)
+val LightTextPrimary = Color(0xFF0A1322)
+val LightTextSecondary = Color(0xFF3E4E68)
+val LightAccent = Color(0xFF0A7AFF)
+val LightGlassTop = Color(0xA6FFFFFF)
+val LightGlassMid = Color(0x7AEAF2FC)
+val LightGlassBottom = Color(0x66D2E4FA)
+val LightGlassBorder = Color(0xF0FFFFFF)
+val LightGlassOuterBorder = Color(0x524A6FA5)
+val LightChipBg = Color(0x366E8FC4)
+val LightBlobPrimary = Color(0x88FFFFFF)
+val LightBlobSecondary = Color(0x5A8AB4F8)
+
+// Dark Liquid Glass Palette (rich depth for night, rain & storm skies)
+val DarkBgTop = Color(0xFF070E1D)
+val DarkBgBottom = Color(0xFF0A1426)
+val DarkTextPrimary = Color(0xFFF5F8FC)
+val DarkTextSecondary = Color(0xFFA2B1C6)
+val DarkAccent = Color(0xFF65B5FF)
+val DarkGlassTop = Color(0x361C2B46)
+val DarkGlassMid = Color(0x26121D32)
+val DarkGlassBottom = Color(0x34243B60)
+val DarkGlassBorder = Color(0x52FFFFFF)
+val DarkGlassOuterBorder = Color(0x66000000)
+val DarkChipBg = Color(0x337D9BCD)
+val DarkBlobPrimary = Color(0x267896D2)
+val DarkBlobSecondary = Color(0x473C5AAA)
+
+// Semantic Accents & Weather FX
+val SuccessGreen = Color(0xFF34C759)
+val WarningAmber = Color(0xFFC77700)
+val WarningBg = Color(0x22FF9500)
+val FrostHighlight = Color(0xFFEBF7FF)
+val FrostGlassTint = Color(0x28D4EAFF)
+val ThermalCold = Color(0xFF5AC8FA)
+val ThermalMild = Color(0xFFFFCC00)
+val ThermalWarm = Color(0xFFFF9500)

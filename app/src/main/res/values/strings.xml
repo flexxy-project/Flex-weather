@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Flex Weather</string>
+    <string name="tab_weather">Погода</string>
+    <string name="tab_events">События</string>
+    <string name="tab_settings">Настройки</string>
+    <string name="loading_weather">Загружаю погоду…</string>
+    <string name="loading_models_hint">Получаю данные сразу из нескольких метеомоделей</string>
+    <string name="weather_error_title">Не удалось получить погоду</string>
+    <string name="weather_error_hint">Сервер погоды не ответил. Нажмите «Повторить». Поиск города работает отдельно.</string>
+    <string name="retry">Повторить</string>
+    <string name="done">Готово</string>
+    <string name="widget_temp_label">Погода и температура</string>
+    <string name="widget_temp_desc">Прозрачное дымчатое стекло с температурой, ощущением и ближайшими часами (1×2 – 4×4)</string>
+    <string name="widget_storm_label">Магнитные бури (Kp)</string>
+    <string name="widget_storm_desc">Текущий и многодневный индекс Kp геомагнитной активности (1×2 – 4×4)</string>
+    <string name="widget_moon_label">Фазы луны и свет</string>
+    <string name="widget_moon_desc">Лунный диск, освещённость в %, восход, закат и фазы цикла (1×2 – 4×4)</string>
+    <string name="widget_all_label">Всё сразу: погода, бури, луна</string>
+    <string name="widget_all_desc">Минималистичная стеклянная сводка погоды, магнитных бурь и фазы Луны (1×2 – 4×4)</string>
+    <string name="widget_hourly_label">Почасовой прогноз и осадки</string>
+    <string name="widget_hourly_desc">Время начала дождя или снега и почасовые слоты в стекле (1×2 – 4×4)</string>
+    <string name="widget_atmosphere_label">Ветер, влажность и УФ</string>
+    <string name="widget_atmosphere_desc">Атмосферные плашки: ветер, влажность, УФ-индекс и ощущение (1×2 – 4×4)</string>
+</resources>

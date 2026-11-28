@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#eef1f6">
+<title>Погода — Liquid Glass</title>
+<style>
+:root{
+ --bg:#eef1f6;--tx:#0b0f17;--sub:#65707f;--gl:rgba(255,255,255,.58);
+ --bd:rgba(255,255,255,.95);--sh:0 1px 2px rgba(30,50,90,.06),0 14px 40px rgba(40,60,100,.13);
+ --hi:rgba(255,255,255,.9);--bl:rgba(255,255,255,1);--bl2:rgba(150,185,245,.5);
+ --ac:#0a7aff;--sp:cubic-bezier(.32,.72,0,1)
+}
+[data-theme=dark]{--bg:#070a0c;--tx:#f5f7f6;--sub:#8e99aa;--gl:rgba(255,255,255,.075);
+ --bd:rgba(255,255,255,.14);--sh:0 1px 2px rgba(0,0,0,.4),0 14px 40px rgba(0,0,0,.5);
+ --hi:rgba(255,255,255,.14);--bl:rgba(255,255,255,.16);--bl2:rgba(60,90,170,.28);--ac:#65b5ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg)}
+body.modal-open{overflow:hidden}body{color:var(--tx);font:16px/1.35 -apple-system,"SF Pro Display","Helvetica Neue",system-ui,sans-serif;letter-spacing:-.011em;overflow-x:hidden;transition:background .6s}
+button,input{font:inherit}
+.amb{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.amb i{position:absolute;border-radius:50%;filter:blur(80px);will-change:transform;opacity:.75}
+.amb i:nth-child(1){width:75vmax;height:75vmax;left:-25vmax;top:-25vmax;background:var(--bl);animation:d1 20s ease-in-out infinite alternate}
+.amb i:nth-child(2){width:65vmax;height:65vmax;right:-30vmax;top:15vh;background:var(--bl);animation:d2 26s ease-in-out infinite alternate}
+.amb i:nth-child(3){width:55vmax;height:55vmax;left:5vw;bottom:-30vmax;background:var(--bl2);animation:d3 32s ease-in-out infinite alternate}
+@keyframes d1{to{transform:translate(40vw,32vh) scale(1.25)}}@keyframes d2{to{transform:translate(-45vw,-24vh) scale(.8)}}@keyframes d3{to{transform:translate(34vw,-38vh) scale(1.3)}}
+#snow{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.snow-balls{position:absolute;left:8px;right:8px;top:-6px;height:22px;z-index:5;pointer-events:none}
+.snow-dot{position:absolute;top:3px;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff 0 34%,rgba(246,250,255,.96) 52%,rgba(205,220,238,.78) 100%);box-shadow:0 2px 4px rgba(40,65,100,.18),0 0 5px rgba(255,255,255,.35);transform:translateY(var(--dy,0)) scale(var(--sc,1));pointer-events:auto;cursor:pointer;transition:transform .28s var(--sp),opacity .22s}
+.snow-dot:nth-child(3n){width:7px;height:7px}.snow-dot:nth-child(4n){width:12px;height:12px}.snow-dot:nth-child(5n){width:6px;height:6px}
+[data-theme=dark] .snow-dot{background:radial-gradient(circle at 35% 28%,#fff 0 30%,rgba(231,241,255,.94) 55%,rgba(175,198,228,.72) 100%);box-shadow:0 2px 5px rgba(0,0,0,.32),0 0 7px rgba(210,230,255,.28)}
+.snow-dot.is-shaken{animation:snowBallDrop .42s var(--sp) forwards}
+@keyframes snowBallDrop{0%{transform:translateY(var(--dy,0)) scale(var(--sc,1));opacity:1}55%{transform:translate(5px,11px) scale(.86);opacity:.75}100%{transform:translate(13px,27px) scale(.45);opacity:0}}
+.moon{position:absolute;width:min(34vw,220px);height:min(34vw,220px);right:7vw;top:7vh;border-radius:50%;opacity:0;transform:scale(.75) translateY(-12px);transition:opacity .9s,transform 1.1s var(--sp);background:radial-gradient(circle at 35% 32%,#fff 0%,#e8edf5 48%,#b8c2d2 74%,#8d98aa 100%);box-shadow:0 0 35px rgba(220,232,255,.55),0 0 110px rgba(140,175,255,.25)}
+.moon.on{opacity:1;transform:scale(1) translateY(0)}
+.moon::before,.moon::after{content:"";position:absolute;border-radius:50%;background:rgba(110,125,150,.13)}
+.moon::before{width:24%;height:24%;left:21%;top:28%;box-shadow:72px 38px 0 4px rgba(110,125,150,.10),38px 86px 0 1px rgba(110,125,150,.12)}
+.moon i{position:absolute;inset:-22%;border-radius:50%;background:radial-gradient(circle,rgba(170,200,255,.16),transparent 62%);filter:blur(14px)}
+[data-theme=dark] .amb i:nth-child(1){background:rgba(120,150,210,.08)}
+[data-theme=dark] .amb i:nth-child(2){background:rgba(90,120,190,.07)}
+[data-theme=dark] body{background:radial-gradient(circle at 78% 12%,rgba(130,160,220,.08),transparent 28%),#05070b}
+.is-night #weatherFX{background:radial-gradient(circle at 80% 10%,rgba(160,190,255,.06),transparent 24%)}
+
+#weatherFX{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+#weatherFX>*{pointer-events:none}
+.lightning{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 68% 28%,rgba(255,255,255,.92),transparent 16%),linear-gradient(112deg,transparent 0 56%,rgba(190,220,255,.95) 56.15%,transparent 56.35%),linear-gradient(78deg,transparent 0 62%,rgba(255,255,255,.72) 62.15%,transparent 62.3%);mix-blend-mode:screen}
+.lightning.on{animation:stormFlash 4.8s steps(1,end) infinite}
+@keyframes stormFlash{0%,89%,100%{opacity:0}90%{opacity:.08}90.8%{opacity:.9}91.3%{opacity:.12}92%{opacity:.78}92.5%{opacity:0}}
+.mist{position:absolute;left:-15%;width:130%;height:90px;border-radius:50%;filter:blur(16px);opacity:0;background:radial-gradient(ellipse at center,rgba(235,242,250,.16),rgba(235,242,250,0) 68%);animation:mistMove 18s ease-in-out infinite alternate}
+.mist.m1{bottom:22%;animation-delay:-4s}.mist.m2{bottom:34%;transform:scale(.7);animation-duration:25s;animation-delay:-11s}.mist.m3{bottom:48%;transform:scale(.48);animation-duration:31s;animation-delay:-17s}
+.mist.on{opacity:.28}@keyframes mistMove{to{transform:translateX(10%) scaleX(1.08)}}
+.frost{position:absolute;inset:0;opacity:0;transition:opacity .7s;overflow:hidden}
+.frost.on{opacity:1}
+.frost-crystal{position:absolute;width:170px;height:170px;border-radius:50%;opacity:.18;filter:blur(.2px);background:repeating-conic-gradient(from 0deg,transparent 0 13deg,rgba(240,249,255,.7) 13.4deg 14deg,transparent 14.4deg 29deg);mask-image:radial-gradient(circle,transparent 0 26%,#000 29% 42%,transparent 45%);-webkit-mask-image:radial-gradient(circle,transparent 0 26%,#000 29% 42%,transparent 45%);animation:frostDrift 14s ease-in-out infinite alternate}
+.frost-crystal:nth-child(1){left:-30px;top:18%;transform:rotate(15deg)}.frost-crystal:nth-child(2){right:-50px;top:42%;transform:rotate(-25deg);animation-duration:19s}.frost-crystal:nth-child(3){left:22%;bottom:-65px;transform:scale(.7) rotate(34deg);animation-duration:22s}.frost-crystal:nth-child(4){right:20%;top:-65px;transform:scale(.55) rotate(-12deg);animation-duration:17s}
+@keyframes frostDrift{to{transform:translate(12px,8px) rotate(22deg) scale(1.03)}}
+
+.wx-sun{position:absolute;width:min(58vw,430px);height:min(58vw,430px);border-radius:50%;right:-8vw;top:-8vw;background:radial-gradient(circle,rgba(255,221,95,.9) 0%,rgba(255,196,45,.38) 36%,rgba(255,190,40,0) 72%);filter:blur(1px);opacity:0;transform:scale(.8);transition:opacity .8s,transform 1.1s var(--sp)}
+.wx-sun.on{opacity:1;transform:scale(1)}
+.wx-rays{position:absolute;inset:-10%;background:repeating-conic-gradient(from 0deg,rgba(255,213,78,.10) 0 3deg,transparent 3deg 14deg);filter:blur(10px);animation:spin 35s linear infinite;opacity:.72}
+@keyframes spin{to{transform:rotate(360deg)}}
+.rain{position:absolute;inset:-20% 0 0;background-image:linear-gradient(112deg,transparent 0 46%,rgba(180,220,255,.20) 47%,rgba(180,220,255,.06) 48%,transparent 49%);background-size:27px 48px;animation:rain 1s linear infinite;opacity:0}
+.rain.on{opacity:.55}@keyframes rain{to{background-position:27px 48px}}
+.clouds{position:absolute;inset:0;opacity:0;transition:opacity .7s}
+.cloud{position:absolute;width:92px;height:34px;border-radius:30px;background:rgba(235,242,250,.34);filter:blur(.15px);box-shadow:0 10px 24px rgba(60,80,110,.10);animation:cloudMove linear infinite}
+.cloud:before,.cloud:after{content:"";position:absolute;border-radius:50%;background:inherit}
+.cloud:before{width:34px;height:34px;left:14px;top:-15px}.cloud:after{width:44px;height:44px;right:9px;top:-23px}
+.clouds.on{opacity:1}.cloud:nth-child(1){top:9%;left:-90px;animation-duration:26s}.cloud:nth-child(2){top:18%;left:-120px;animation-duration:34s;animation-delay:-14s;transform:scale(.72)}.cloud:nth-child(3){top:4%;left:-100px;animation-duration:40s;animation-delay:-27s;transform:scale(.5)}
+@keyframes cloudMove{to{transform:translateX(calc(100vw + 180px)) scale(var(--s,1))}}
+.fog{position:absolute;left:-10%;right:-10%;bottom:-8%;height:28%;background:linear-gradient(180deg,transparent,rgba(220,230,240,.12),rgba(220,230,240,.34));filter:blur(18px);opacity:0;animation:fog 12s ease-in-out infinite alternate}
+.fog.on{opacity:.8}@keyframes fog{to{transform:translateX(4%) scaleX(1.04)}}
+.frost{position:absolute;inset:0;opacity:0;backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0);transition:opacity .8s,backdrop-filter .8s;-webkit-mask-image:radial-gradient(circle at 50% 50%,transparent 18%,#000 85%)}
+.frost.on{opacity:.22;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);background:radial-gradient(circle at 20% 15%,rgba(255,255,255,.55),transparent 25%),radial-gradient(circle at 80% 75%,rgba(220,240,255,.45),transparent 30%)}
+.weather-frost .gl{background:linear-gradient(135deg,rgba(225,240,255,.18),rgba(255,255,255,.055) 50%,rgba(180,215,245,.10));}
+.weather-frost .gl::before{background:radial-gradient(circle at 8% 12%,rgba(255,255,255,.24),transparent 13%),radial-gradient(circle at 92% 18%,rgba(255,255,255,.18),transparent 12%),repeating-linear-gradient(128deg,transparent 0 23px,rgba(255,255,255,.08) 24px,transparent 25px 48px),radial-gradient(circle at 20% 90%,rgba(220,240,255,.16),transparent 22%);opacity:1}
+.weather-frost .gl::after{border-color:rgba(235,247,255,.34);box-shadow:inset 0 0 22px rgba(210,235,255,.09)}
+.weather-frost .gl{box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 0 0 1px rgba(220,240,255,.08),0 18px 48px rgba(30,55,90,.16)}
+
+main{position:relative;z-index:3;max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 112px)}
+.view{display:none}.view.on{display:block;animation:vin .55s var(--sp)}@keyframes vin{from{opacity:0;transform:translateY(14px) scale(.985)}}
+.gl{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(135deg,rgba(255,255,255,.66),rgba(255,255,255,.38) 46%,rgba(220,235,255,.26));border:1px solid rgba(255,255,255,.88);border-radius:28px;box-shadow:0 1px 1px rgba(255,255,255,.72) inset,0 -1px 0 rgba(90,120,160,.08) inset,0 16px 42px rgba(45,65,100,.12),0 2px 8px rgba(30,50,80,.08);backdrop-filter:blur(38px) saturate(1.9) contrast(1.06);-webkit-backdrop-filter:blur(38px) saturate(1.9) contrast(1.06);padding:18px;margin-top:14px;animation:in .8s var(--sp) both;animation-delay:calc(var(--i,0)*70ms)}
+.gl::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:radial-gradient(120% 90% at 0% 0%,rgba(255,255,255,.62),transparent 42%),radial-gradient(90% 70% at 100% 100%,rgba(150,195,255,.18),transparent 55%),linear-gradient(115deg,rgba(255,255,255,.12),transparent 35%,rgba(255,255,255,.07) 68%,rgba(140,180,255,.12));mix-blend-mode:screen;opacity:.9}
+.gl::after{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;border:1px solid rgba(255,255,255,.28);background:linear-gradient(105deg,rgba(255,255,255,.20),transparent 22%,transparent 72%,rgba(170,205,255,.13));mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;opacity:.8}
+@keyframes in{from{opacity:0;transform:translateY(26px) scale(.96)}}
+.btn{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.76);background:linear-gradient(135deg,rgba(255,255,255,.50),rgba(255,255,255,.22));color:var(--tx);border-radius:18px;padding:11px 16px;font:inherit;font-weight:500;cursor:pointer;backdrop-filter:blur(26px) saturate(1.75) contrast(1.04);-webkit-backdrop-filter:blur(26px) saturate(1.75) contrast(1.04);box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 -1px 0 rgba(80,110,150,.08) inset,0 8px 24px rgba(40,60,90,.10);transition:transform .35s var(--sp),background .25s,box-shadow .35s var(--sp)}
+.btn::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(80% 130% at 10% 0%,rgba(255,255,255,.38),transparent 48%),linear-gradient(110deg,transparent 0 55%,rgba(180,215,255,.12) 72%,transparent 90%);opacity:.85}
+[data-theme=dark] .gl{background:linear-gradient(135deg,rgba(255,255,255,.105),rgba(255,255,255,.052) 48%,rgba(90,130,200,.07));border-color:rgba(255,255,255,.20);box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 -1px 0 rgba(0,0,0,.25) inset,0 18px 48px rgba(0,0,0,.42)}
+[data-theme=dark] .btn{background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.045));border-color:rgba(255,255,255,.20);box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 10px 28px rgba(0,0,0,.30)}
+.btn:active{box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 4px 14px rgba(30,50,80,.10)}
+.btn:active,.day:active,.ev:active{transform:scale(.96)}
+.gl:hover{box-shadow:0 1px 0 rgba(255,255,255,.75) inset,0 -1px 0 rgba(90,120,160,.08) inset,0 20px 50px rgba(45,65,100,.15),0 3px 12px rgba(30,50,80,.08)}.btn:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}.pri{background:var(--ac);color:#fff;border-color:transparent}
+.top{display:flex;gap:8px;align-items:center}.top .gl{margin:0;flex:1;padding:0;border-radius:20px;animation:none}.top input{width:100%;border:0;background:none;color:var(--tx);padding:14px 18px;outline:none}
+.res{padding:0!important;margin-top:8px}.res div{padding:13px 18px;cursor:pointer}.res div:hover{background:rgba(120,150,200,.16)}
+.favs{display:flex;gap:8px;overflow-x:auto;margin-top:12px;scrollbar-width:none}.favs .btn{padding:7px 14px;font-size:14px;white-space:nowrap}
+.hero{text-align:center;padding:34px 16px 24px}.hero .city{font-size:28px;font-weight:600;letter-spacing:-.03em}.hero .st{background:none;border:0;font-size:20px;cursor:pointer;color:var(--ac);transition:transform .4s var(--sp)}.hero .st:active{transform:scale(1.5) rotate(20deg)}
+.hero .ic{font-size:66px;line-height:1;margin-top:6px;animation:fl 6s ease-in-out infinite}@keyframes fl{50%{transform:translateY(-9px) rotate(3deg)}}
+.hero .t{font-size:104px;font-weight:200;letter-spacing:-.07em;line-height:1;margin:2px 0 0 -.07em}.hero .tx{font-size:20px;font-weight:500}.hero .hl{color:var(--sub);margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}.chip{font-size:13px;padding:6px 12px;border-radius:99px;background:rgba(125,155,205,.17);color:var(--sub);font-weight:500}.upd{font-size:12px;color:var(--sub);margin-top:14px;cursor:pointer}
+h3{margin:0 0 12px;font-size:13px;font-weight:600;color:var(--sub)}
+.hrs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -6px;padding:0 6px;scroll-snap-type:x proximity}.hr{flex:0 0 60px;text-align:center;padding:10px 0;border-radius:20px;scroll-snap-align:start}.hr:first-child{background:rgba(125,155,205,.2)}.hr small{color:var(--sub);font-weight:500}.hr span{font-size:26px;display:block;margin:6px 0}.hr b{font-weight:500}
+.day{display:flex;align-items:center;gap:12px;padding:12px 6px;border-radius:16px;cursor:pointer;transition:transform .35s var(--sp),background .2s}.day:hover{background:rgba(125,155,205,.13)}.day .n{width:62px;font-weight:500}.day .i{font-size:26px;width:34px;text-align:center}.day small{color:var(--sub)}.day .bar{flex:1;height:5px;border-radius:9px;background:rgba(125,155,205,.2);position:relative}.day .bar i{position:absolute;top:0;bottom:0;border-radius:9px;background:linear-gradient(90deg,#5ac8fa,#ffcc00,#ff9500)}.day .lo,.day .hi{width:36px;text-align:right}.day .hi{font-weight:600;text-align:left}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid div{padding:14px;border-radius:20px;background:rgba(125,155,205,.14);font-size:22px;font-weight:300;letter-spacing:-.03em}.grid small{display:block;color:var(--sub);font-size:12px;font-weight:600;letter-spacing:0;margin-bottom:4px}
+.sheet{position:fixed;inset:0;z-index:70;background:rgba(8,12,20,.35);display:none;align-items:flex-end;justify-content:center;backdrop-filter:blur(8px)}.sheet.on{display:flex;animation:fd .3s}@keyframes fd{from{opacity:0}}.sheet .gl{width:100%;max-width:640px;max-height:90vh;overflow:auto;margin:0;border-radius:32px 32px 0 0;background:var(--bg);animation:up .55s var(--sp)}@keyframes up{from{transform:translateY(100%)}}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}th,td{padding:10px 3px;text-align:right;border-bottom:1px solid rgba(125,150,190,.2)}th:first-child,td:first-child{text-align:left}th{color:var(--sub);font-weight:500}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid rgba(125,150,190,.18)}.row:last-child{border:0}.seg{display:flex;background:rgba(125,155,205,.17);border-radius:12px;padding:3px}.seg button{border:0;background:none;color:var(--tx);padding:6px 12px;border-radius:9px;font:inherit;font-size:14px;cursor:pointer}.seg .a{background:var(--bg);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.pct{font-size:12px;color:var(--sub)}input[type=checkbox]{appearance:none;width:51px;height:31px;border-radius:99px;background:rgba(125,155,205,.3);position:relative;cursor:pointer;transition:background .3s;flex:none}input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .4s var(--sp)}input[type=checkbox]:checked{background:#34c759}input[type=checkbox]:checked::after{transform:translateX(20px)}
+.ev{display:flex;gap:14px;align-items:center;cursor:pointer;transition:transform .35s var(--sp)}.ev .e{font-size:40px;width:52px;text-align:center}.ev b{display:block;font-size:17px;letter-spacing:-.02em}.ev p{margin:2px 0 0;color:var(--sub);font-size:14px}.ev .w{margin-left:auto;text-align:right;font-weight:600;color:var(--ac);font-size:14px;white-space:nowrap}.evhint{font-size:12px;color:var(--sub);margin:7px 0 0}
+.ptitle{font-size:34px;font-weight:700;letter-spacing:-.04em;margin:8px 4px 0}
+.tabs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);z-index:60;display:flex;gap:4px;padding:6px;margin:0;border-radius:99px;animation:none}.tabs button{border:0;background:none;color:var(--sub);padding:9px 20px;border-radius:99px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}.tabs button span{font-size:21px}.tabs .a{background:transparent;color:var(--ac)}
+.tab-indicator{position:absolute;top:7px;bottom:7px;left:0;width:0;border-radius:24px;background:linear-gradient(135deg,rgba(255,255,255,.48),rgba(205,225,255,.18));border:1px solid rgba(255,255,255,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 7px 22px rgba(80,130,200,.14);backdrop-filter:blur(18px) saturate(1.8);-webkit-backdrop-filter:blur(18px) saturate(1.8);transform:translateX(0);transition:transform .55s var(--sp),width .45s var(--sp);z-index:0;pointer-events:none}
+.tabs button{position:relative;z-index:1;background:transparent}
+.tabs button.a{color:var(--ac)}
+.err{padding:36px;text-align:center;color:var(--sub)}.status{font-size:12px;color:var(--sub);margin-top:8px}.provider{display:flex;align-items:center;gap:12px}.provider .logo{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:rgba(125,155,205,.16);font-size:18px;flex:none}.provider .meta{flex:1;min-width:0}.provider .meta b{display:block}.provider .meta small{color:var(--sub)}.provider .score{font-weight:700;color:var(--ac);font-size:13px;text-align:right}.provider.off{opacity:.52}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:99px;background:rgba(52,199,89,.12);color:#2aa84a;font-size:11px;font-weight:600}.badge.warn{background:rgba(255,149,0,.13);color:#c77700}
+.devgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.devpanel{padding-top:8px}.api-input{width:100%;border:1px solid var(--bd);background:var(--gl);color:var(--tx);border-radius:14px;padding:10px 12px;outline:none}
+.tut{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,12,20,.45);backdrop-filter:blur(10px)}.tut.on{display:flex}.tut .gl{max-width:360px;text-align:center;background:var(--bg);padding:32px 24px;margin:0}.tut .e{font-size:60px}.tut p{color:var(--sub)}.dots{display:flex;gap:6px;justify-content:center;margin:16px 0}.dots i{width:7px;height:7px;border-radius:50%;background:var(--sub);opacity:.35}.dots i.a{opacity:1;background:var(--ac);width:20px;border-radius:9px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<div class="amb"><i></i><i></i><i></i></div>
+<div id="weatherFX"><div class="moon" id="moon"><i></i></div><div class="wx-sun" id="wxSun"><div class="wx-rays"></div></div><div class="rain" id="wxRain"></div><div class="clouds" id="wxClouds"><i class="cloud"></i><i class="cloud"></i><i class="cloud"></i></div><div class="mist m1"></div><div class="mist m2"></div><div class="mist m3"></div><div class="fog" id="wxFog"></div><div class="frost" id="wxFrost"><i class="frost-crystal"></i><i class="frost-crystal"></i><i class="frost-crystal"></i><i class="frost-crystal"></i></div><div class="lightning" id="wxLightning"></div></div>
+<canvas id="snow"></canvas>
+<main>
+<section class="view on" id="v-w">
+ <div id="favs" class="favs"></div><div id="app"><div class="gl err">Загружаю погоду…</div></div>
+</section>
+<section class="view" id="v-e"><div class="ptitle">Особые события</div><div id="evs"></div></section>
+<section class="view" id="v-s"></section>
+</main>
+<nav class="gl tabs" id="tabs"><i class="tab-indicator" aria-hidden="true"></i><button class="a" data-v="w"><span>🌤</span>Погода</button><button data-v="e"><span>✨</span>События</button><button data-v="s"><span>⚙️</span>Настройки</button></nav>
+<div class="sheet" id="sh"><div class="gl" id="shb"></div></div>
+<div class="tut" id="tut"><div class="gl" id="tutb"></div></div>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const PROVIDERS={
+ ecmwf_ifs025:{name:'ECMWF IFS',org:'European Centre for Medium-Range Weather Forecasts · Европа',icon:'🇪🇺',model:'ecmwf_ifs025'},
+ gfs_seamless:{name:'NOAA GFS',org:'National Weather Service / NOAA · США',icon:'🇺🇸',model:'gfs_seamless'},
+ icon_seamless:{name:'DWD ICON',org:'Deutscher Wetterdienst · Германия',icon:'🇩🇪',model:'icon_seamless'},
+ meteofrance_seamless:{name:'Météo-France',org:'Météo-France · Франция',icon:'🇫🇷',model:'meteofrance_seamless'},
+ gem_seamless:{name:'GEM',org:'Environment and Climate Change Canada · Канада',icon:'🇨🇦',model:'gem_seamless'},
+ jma_seamless:{name:'JMA',org:'Japan Meteorological Agency · Япония',icon:'🇯🇵',model:'jma_seamless'},
+ ukmo_seamless:{name:'UK Met Office',org:'Met Office · Великобритания',icon:'🇬🇧',model:'ukmo_seamless'},
+ google_weathernext2:{name:'Google WeatherNext 2',org:'Google DeepMind · через Open-Meteo',icon:'G',model:'google_weathernext2'}
+};
+const EXTERNAL=[
+ {id:'google',name:'Google Weather API',org:'Google Maps Platform',icon:'G',note:'Нужен API key и backend-прокси'},
+ {id:'yandex',name:'Яндекс Погода',org:'Yandex Weather API',icon:'Я',note:'Нужен API key'},
+ {id:'weathercom',name:'The Weather Company',org:'weather.com',icon:'W',note:'Нужен API key'}
+];
+let S={city:null,citySet:0,u:'c',th:'auto',snowMode:'weather',weatherFx:1,models:['ecmwf_ifs025','gfs_seamless','icon_seamless','meteofrance_seamless','google_weathernext2'],fav:[],keys:{},dev:false,devWx:null},D=null,SC={},KP=null,loadingId=0;
+try{Object.assign(S,JSON.parse(localStorage.getItem('wx3')||'{}'));S.models=S.models||S.m||['ecmwf_ifs025','gfs_seamless','icon_seamless'];S.snowMode=S.snowMode||'weather';S.weatherFx=S.weatherFx==null?1:S.weatherFx;S.keys=S.keys||{};S.dev=!!S.dev;S.devWx=S.devWx||null}catch(e){}
+if(!S.city||!isFinite(S.city.la)||!isFinite(S.city.lo))S.city={n:'Москва',la:55.75,lo:37.62};
+const save=()=>{try{localStorage.setItem('wx3',JSON.stringify(S))}catch(e){}};
+const T=v=>v==null||!isFinite(Number(v))?'–':Math.round(S.u=='f'?Number(v)*9/5+32:Number(v))+'°';
+const WS=v=>v==null||!isFinite(Number(v))?'–':Math.round(Number(v))+' км/ч';
+const PR=v=>v==null||!isFinite(Number(v))?'–':(Math.round(Number(v)*10)/10)+' мм';
+function wc(c){c=Number(c);if(!isFinite(c))return['🌤','Нет данных'];if(c==0)return['☀️','Ясно'];if(c==1)return['🌤','Малооблачно'];if(c==2)return['⛅','Переменная облачность'];if(c==3)return['☁️','Пасмурно'];if(c<50)return['🌫','Туман'];if(c<60)return['🌦','Морось'];if(c<70)return['🌧','Дождь'];if(c<78)return['🌨','Снег'];if(c<85)return['🌧','Ливень'];if(c<90)return['🌨','Снегопад'];return['⛈','Гроза']}
+const isSnow=c=>{c=Number(c);return(c>=71&&c<=77)||c==85||c==86};
+const isRain=c=>{c=Number(c);return(c>=51&&c<=67)||c>=80&&c<=82};
+function theme(){
+ let dark;
+ if(S.devWx?.night!=null) dark=!!S.devWx.night;
+ else if(S.th==='dark') dark=true;
+ else if(S.th==='light') dark=false;
+ else if(D?.hours?.[D.ci]?.isDay!=null) dark=!D.hours[D.ci].isDay;
+ else dark=matchMedia('(prefers-color-scheme:dark)').matches;
+ document.documentElement.dataset.theme=dark?'dark':'light';
+ document.documentElement.classList.toggle('is-night',dark);
+ document.querySelector('meta[name=theme-color]').content=dark?'#05070b':'#eef1f6';
+ $('#moon')?.classList.toggle('on',dark);
+}
+theme();
+function stag(r){r.querySelectorAll(':scope>.gl,:scope>#app>.gl,:scope>#evs>.gl').forEach((e,i)=>e.style.setProperty('--i',i))}
+const med=a=>{const q=a.filter(v=>v!=null&&isFinite(v)).sort((x,y)=>x-y);if(!q.length)return null;const m=(q.length-1)/2;return q[Math.floor(m)]===q[Math.ceil(m)]?q[Math.floor(m)]:(q[Math.floor(m)]+q[Math.ceil(m)])/2};
+function mode(a){const c={};let b=null;a.filter(v=>v!=null).forEach(v=>{c[v]=(c[v]||0)+1;if(b==null||c[v]>c[b])b=v});return b}
+function blend(v,ms){let s=0,w=0;ms.forEach((m,i)=>{if(v[i]!=null&&isFinite(v[i])){const k=Math.max(1,SC[m]||50);s+=v[i]*k;w+=k}});return w?s/w:null}
+function weightedMode(v,ms){const votes=new Map();v.forEach((x,i)=>{if(x==null||!isFinite(x))return;const m=ms[i],k=Math.max(1,SC[m]||50);votes.set(x,(votes.get(x)||0)+k)});let best=null,bestW=-1;votes.forEach((w,x)=>{if(w>bestW){bestW=w;best=x}});return best}
+function scoreModels(data){
+ const ms=Object.keys(data), base=data[ms[0]]?.hourly?.temperature_2m;
+ SC={};ms.forEach(m=>SC[m]=100);
+ if(ms.length<2)return;
+ const n=Math.min(48,...ms.map(m=>data[m]?.hourly?.temperature_2m?.length||0));
+ for(let m of ms){let err=0,c=0;for(let i=0;i<n;i++){const vals=ms.filter(x=>x!=m).map(x=>data[x]?.hourly?.temperature_2m?.[i]).filter(v=>isFinite(v));if(!isFinite(data[m]?.hourly?.temperature_2m?.[i])||!vals.length)continue;const medv=med(vals);err+=Math.abs(data[m].hourly.temperature_2m[i]-medv);c++}SC[m]=c?Math.max(1,Math.min(99,Math.round(100*Math.exp(-(err/c)/3.2)))):70}
+}
+function normalizeModel(o,model){
+ const h=o.hourly||{},dy=o.daily||{};return {model,hourly:h,daily:dy,timezone:o.timezone,offset:o.utc_offset_seconds||0};
+}
+async function fetchModel(id,signal){
+ if(id==='google_weathernext2'){
+  const u=`https://api.open-meteo.com/v1/ensemble?latitude=${S.city.la}&longitude=${S.city.lo}&models=google_weathernext2_ensemble_mean&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,wind_speed_10m,weather_code,is_day,cloud_cover&timezone=auto&forecast_days=7`;
+  const r=await fetch(u,{signal});if(!r.ok)throw Error('Google WeatherNext HTTP '+r.status);const o=await r.json();return normalizeModel(o,id)
+ }
+ const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.city.la}&longitude=${S.city.lo}&models=${id}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,wind_speed_10m,weather_code,is_day,cloud_cover&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=7`;
+ const r=await fetch(u,{signal});if(!r.ok)throw Error(PROVIDERS[id]?.name+' HTTP '+r.status);return normalizeModel(await r.json(),id)
+}
+function firstDefined(arr){return arr.find(v=>v!=null&&isFinite(v))??null}
+function currentIndex(h){
+ const times=h.time||[];const now=Date.now();let best=0,dist=Infinity;
+ times.forEach((t,i)=>{const d=Math.abs(new Date(t).getTime()-now);if(d<dist){dist=d;best=i}});return best;
+}
+async function load(){
+ const my=++loadingId;const ac=new AbortController();setTimeout(()=>ac.abort(),12000);
+ $('#app').innerHTML='<div class="gl err">Загружаю погоду…<div class="status">Получаю данные сразу из нескольких метеомоделей</div></div>';
+ const ids=[...new Set((S.models||[]).filter(id=>PROVIDERS[id]))];if(!ids.length)ids.push('ecmwf_ifs025');
+ const settled=await Promise.allSettled(ids.map(id=>fetchModel(id,ac.signal)));if(my!==loadingId)return;
+ const good={};settled.forEach((r,i)=>{if(r.status==='fulfilled')good[ids[i]]=r.value});
+ if(!Object.keys(good).length){
+   // Последняя страховка: официальный best_match Open-Meteo.
+   try{
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.city.la}&longitude=${S.city.lo}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,wind_speed_10m,weather_code,is_day,cloud_cover&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=7`;
+    const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw Error();good.best_match=normalizeModel(await r.json(),'best_match');PROVIDERS.best_match={name:'Open-Meteo Best Match',org:'автоматический подбор',icon:'✓'};
+   }catch(e){$('#app').innerHTML='<div class="gl err"><b>Не удалось получить погоду</b><br><span class="status">Сервер погоды не ответил. Нажми «Повторить». Поиск города работает отдельно.</span><br><br><button class="btn pri" onclick="load()">Повторить</button></div>';return}
+ }
+ scoreModels(good);const ms=Object.keys(good),base=good[ms[0]],h=base.hourly,dy=base.daily,ci=currentIndex(h);
+ const hours=(h.time||[]).map((t,n)=>{
+  const vals=k=>ms.map(m=>good[m].hourly?.[k]?.[n]);
+  return {
+   t,temp:blend(vals('temperature_2m'),ms),f:blend(vals('apparent_temperature'),ms),rh:blend(vals('relative_humidity_2m'),ms),
+   p:blend(vals('precipitation'),ms),w:blend(vals('wind_speed_10m'),ms),c:weightedMode(vals('weather_code'),ms),isDay:weightedMode(vals('is_day'),ms),cloud:blend(vals('cloud_cover'),ms),
+   by:Object.fromEntries(ms.map(m=>[m,{t:good[m].hourly?.temperature_2m?.[n],f:good[m].hourly?.apparent_temperature?.[n],h:good[m].hourly?.relative_humidity_2m?.[n],p:good[m].hourly?.precipitation?.[n],w:good[m].hourly?.wind_speed_10m?.[n],c:good[m].hourly?.weather_code?.[n],isDay:good[m].hourly?.is_day?.[n],cloud:good[m].hourly?.cloud_cover?.[n]}]))
+  };
+ });
+ const days=(dy.time||[]).map((t,n)=>{
+  const vals=k=>ms.map(m=>good[m].daily?.[k]?.[n]);
+  return {
+   t,x:blend(vals('temperature_2m_max'),ms),y:blend(vals('temperature_2m_min'),ms),p:blend(vals('precipitation_sum'),ms),
+   w:blend(vals('wind_speed_10m_max'),ms),c:weightedMode(vals('weather_code'),ms),u:blend(vals('uv_index_max'),ms),
+   sr:firstDefined(vals('sunrise')),ss:firstDefined(vals('sunset')),
+   by:Object.fromEntries(ms.map(m=>[m,{x:good[m].daily?.temperature_2m_max?.[n],y:good[m].daily?.temperature_2m_min?.[n],p:good[m].daily?.precipitation_sum?.[n],w:good[m].daily?.wind_speed_10m_max?.[n],c:good[m].daily?.weather_code?.[n]}]))
+  };
+ });
+ D={ms,hours,days,ci,at:new Date(),raw:good};theme();render();renderEv();updateWeatherFX();snowDraw();
+}
+function render(){
+ const {ms,hours,days,ci}=D,n=hours[ci],td=days[0], [ic,tx]=wc(n.c), by=ms.map(m=>n.by[m]?.t).filter(v=>v!=null);
+ const mn=Math.min(...days.map(x=>x.y).filter(isFinite)),mx=Math.max(...days.map(x=>x.x).filter(isFinite)),fv=S.fav.some(f=>f.n==S.city.n);
+ $('#app').innerHTML=`
+ <div class="gl hero"><div class="city">${S.city.n} <button class="st" id="st" aria-label="В избранное">${fv?'★':'☆'}</button></div><div class="ic">${ic}</div><div class="t" id="tt">${T(n.temp)}</div><div class="tx">${tx}</div><div class="hl">Макс ${T(td.x)} · Мин ${T(td.y)}</div>
+ <div class="chips"><span class="chip">Ощущается ${T(n.f)}</span><span class="chip">💨 ${WS(n.w)}</span><span class="chip">💧 ${Math.round(n.rh??0)}%</span></div>
+ <div class="chips"><span class="chip">${ms.length} источника · согласованность ${Math.round(ms.reduce((a,m)=>a+(SC[m]||70),0)/ms.length)}%</span></div>
+ <div class="chips"><button class="btn pri" onclick="detail(0)">Сравнить источники</button></div><div class="upd" onclick="load()">Обновлено ${D.at.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})} ↻</div></div>
+ <div class="gl"><h3>Почасовой прогноз</h3><div class="hrs">${hours.slice(ci,ci+30).map((x,i)=>`<div class="hr"><small>${i?new Date(x.t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):'Сейчас'}</small><span>${wc(x.c)[0]}</span><b>${T(x.temp)}</b></div>`).join('')}</div></div>
+ <div class="gl"><h3>Прогноз на 7 дней</h3>${days.map((x,i)=>`<div class="day" onclick="detail(${i})"><span class="n">${i?dn(x.t):'Сегодня'}</span><span class="i">${wc(x.c)[0]}</span><span class="lo">${T(x.y)}</span><span class="bar"><i style="left:${(x.y-mn)/(mx-mn||1)*100}%;right:${100-(x.x-mn)/(mx-mn||1)*100}%"></i></span><span class="hi">${T(x.x)}</span></div>`).join('')}</div>
+ <div class="gl"><h3>Сегодня подробнее</h3><div class="grid"><div><small>УФ-индекс</small>${td.u==null?'–':Math.round(td.u)}</div><div><small>Осадки</small>${PR(td.p)}</div><div><small>Рассвет</small>${hm(td.sr)}</div><div><small>Закат</small>${hm(td.ss)}</div><div><small>Ветер до</small>${WS(td.w)}</div><div><small>Влажность</small>${Math.round(n.rh??0)}%</div></div></div>`;
+ stag($('#v-w'));$('#st').onclick=()=>{S.fav=fv?S.fav.filter(f=>f.n!=S.city.n):[...S.fav,S.city];save();render();favs()};favs();
+}
+const dn=t=>new Date(t+'T12:00').toLocaleDateString('ru',{weekday:'short',day:'numeric'}),hm=s=>s?s.slice(11,16):'–';
+function favs(){$('#favs').innerHTML=S.fav.map((f,i)=>`<button class="btn" data-i="${i}">${f.n}</button>`).join('');$$('#favs button').forEach(b=>b.onclick=()=>{S.city=S.fav[b.dataset.i];save();load()})}
+function detail(i){
+ const d=D.days[i],[ic,tx]=wc(d.c),ms=D.ms;let cmp=false;
+ const draw=()=>{$('#shb').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${S.city.n} · ${i?dn(d.t):'Сегодня'}</h3><button class="btn" onclick="closeS()">Готово</button></div>
+ <div style="font-size:52px;margin-top:10px">${ic} <b style="font-weight:200;letter-spacing:-.05em">${T(d.x)}</b> <small style="font-size:22px;color:var(--sub)">${T(d.y)}</small></div><div style="font-weight:500;margin-bottom:14px">${tx}</div>
+ <p class="pct">Простыми словами: ${simpleWeather(d.c,d.x,d.y,d.p,d.w)}</p>
+ <div class="hrs" style="margin-bottom:14px">${D.hours.filter(x=>x.t.slice(0,10)==d.t).filter((_,k)=>k%3==0).map(x=>`<div class="hr"><small>${x.t.slice(11,16)}</small><span>${wc(x.c)[0]}</span><b>${T(x.temp)}</b></div>`).join('')}</div>
+ <div class="grid"><div><small>Ветер до</small>${WS(d.w)}</div><div><small>Осадки</small>${PR(d.p)}</div><div><small>Рассвет</small>${hm(d.sr)}</div><div><small>Закат</small>${hm(d.ss)}</div></div>
+ <button class="btn ${cmp?'':'pri'}" style="margin-top:16px;width:100%" id="cb">${cmp?'Скрыть сравнение':'Сравнить источники'}</button>
+ ${cmp?`<table><tr><th>Источник</th><th>Макс</th><th>Мин</th><th>Осадки</th><th>Ветер</th><th>Согл.</th></tr>${ms.map(m=>{const b=d.by[m]||{};return`<tr><td>${PROVIDERS[m]?.name||m}</td><td>${T(b.x)}</td><td>${T(b.y)}</td><td>${PR(b.p)}</td><td>${WS(b.w)}</td><td>${SC[m]||70}%</td></tr>`}).join('')}</table><p class="pct">Процент — не официальный рейтинг точности. Это внутренняя оценка согласованности модели с остальными на ближайших 48 часах. Реальную точность можно считать только по историческим фактам.</p>`:''}`;
+ $('#cb').onclick=()=>{cmp=!cmp;draw()}};draw();$('#sh').classList.add('on');document.body.classList.add('modal-open')}
+function simpleWeather(c,hi,lo,p,w){if(isSnow(c))return`ожидается снег, температура около ${T(hi)} днём и ${T(lo)} ночью. Если собираешься выходить, лучше учитывать скользкие участки.`;if(isRain(c))return`ожидаются осадки. Возьми что-то от дождя; ветер до ${WS(w)}.`;if(c>=45&&c<50)return`будет туманно — видимость может быть хуже обычного.`;if(c>=3&&c<50)return`облачно или пасмурно, но без сильных осадков по этому прогнозу.`;if(hi>=28)return`жарко: днём около ${T(hi)}. Лучше не забыть про воду и солнце.`;if(lo<=0)return`холодно: ночью около ${T(lo)}. Возможен гололёд на холодных поверхностях.`;return`погода спокойная: днём около ${T(hi)}, ночью около ${T(lo)}.`}
+function closeS(){$('#sh').classList.remove('on');document.body.classList.remove('modal-open')}$('#sh').onclick=e=>{if(e.target.id=='sh')closeS()};
+const SH=[
+ ['Квадрантиды',1,3,'до 80 метеоров в час'],
+ ['Лириды',4,22,'до 18 метеоров в час'],
+ ['Эта-Аквариды',5,6,'до 50 метеоров в час'],
+ ['Персеиды',8,12,'до 100 метеоров в час'],
+ ['Ориониды',10,21,'до 20 метеоров в час'],
+ ['Леониды',11,17,'до 15 метеоров в час'],
+ ['Геминиды',12,14,'до 150 метеоров в час'],
+ ['Урсиды',12,22,'до 10 метеоров в час']
+];
+const EC=[
+ ['2027-02-06','🌘','Кольцеобразное солнечное затмение','NASA: кольцеобразное солнечное затмение 6 февраля 2027 года'],
+ ['2027-02-20','🌑','Полутеневое лунное затмение','NASA: полутеневое лунное затмение 20 февраля 2027 года'],
+ ['2027-07-18','🌑','Полутеневое лунное затмение','NASA: полутеневое лунное затмение 18 июля 2027 года'],
+ ['2027-08-02','🌒','Полное солнечное затмение','NASA: полное солнечное затмение 2 августа 2027 года'],
+ ['2027-08-17','🌑','Полутеневое лунное затмение','NASA: полутеневое лунное затмение 17 августа 2027 года']
+];
+const day0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()),
+when=d=>{const n=Math.round((day0(d)-day0(new Date()))/864e5);return n<=0?'Сегодня':n==1?'Завтра':n<60?'Через '+n+' дн.':'Через ~'+Math.round(n/30)+' мес.'},
+fd=d=>d.toLocaleDateString('ru',{day:'numeric',month:'long'});
+function eventDetails(x){return x.detail||x.s||'Подробности для этого события пока недоступны.'}
+function renderEv(){
+ const L=[],now=new Date(),h=D?.hours?.[D.ci];
+ // Реальные погодные события: добавляем их только если текущий прогноз действительно показывает условие.
+ if(h){
+   if(isSnow(h.c)) L.push({e:'❄️',t:'Снег',s:`Прогноз сейчас: ${T(h.temp)}, осадки ${PR(h.p)}.`,detail:'Это не астрономическое событие, а реальное погодное условие из текущего прогноза. Оно появляется только когда код погоды указывает снег.'});
+   if(isRain(h.c)) L.push({e:'🌧️',t:'Дождь',s:`Осадки ${PR(h.p)} · ветер ${WS(h.w)}.`,detail:'Событие появляется только при текущем коде дождя/ливня. Данные берутся из выбранного погодного ансамбля.'});
+   if((h.cloud??0)>=70 && !isRain(h.c) && !isSnow(h.c) && Number(h.c)<45) L.push({e:'☁️',t:'Плотная облачность',s:`Облачность около ${Math.round(h.cloud)}%.`,detail:'Это реальное состояние атмосферы из прогноза: облачность высокая, поэтому интерфейс показывает движущиеся облака.'});
+   if((h.w??0)>=35) L.push({e:'💨',t:'Сильный ветер',s:`Сейчас около ${WS(h.w)}.`,detail:`Это реальное погодное условие из прогноза. В приложении сильным ветром считается скорость от 35 км/ч; порог можно изменить позже.`});
+   if(Number(h.c)===95||Number(h.c)===96||Number(h.c)===99) L.push({e:'⛈️',t:'Гроза',s:`Грозовой код погоды · ${T(h.temp)}.`,detail:'Гроза показывается только при соответствующем коду погоды условии, а не создаётся вручную.'});
+   if((h.temp??99)<=-5) L.push({e:'🧊',t:'Мороз',s:`Температура ${T(h.temp)}.`,detail:'Мороз показывается только когда фактический текущий прогноз достигает −5 °C или ниже.'});
+   if(Number(h.c)>=45&&Number(h.c)<50) L.push({e:'🌫️',t:'Туман',s:'Погодный код указывает туман.',detail:'Туман появляется только при соответствующем погодном коде.'});
+ }
+ if(KP){
+   L.push(KP.k>=5
+    ?{e:'🧲',t:'Геомагнитная буря',d:KP.d,s:`NOAA · Kp ${KP.k.toFixed(1)}`,detail:`Это реальное геомагнитное предупреждение NOAA. Текущий прогноз достигает Kp ${KP.k.toFixed(1)}.`}
+    :{e:'🧲',t:'Геомагнитная активность',d:KP.d,s:`NOAA · максимум Kp ${KP.k.toFixed(1)}`,detail:`По прогнозу NOAA сильной геомагнитной бури сейчас не ожидается.`});
+ }
+ const P=29.530588853,phase=((Date.now()-Date.UTC(2000,0,6,18,14))/864e5)%P;
+ L.push(
+  {e:'🌕',t:'Полнолуние',d:new Date(Date.now()+((P/2-phase+P)%P)*864e5),s:'Астрономическая фаза Луны',detail:'Расчёт фазы Луны по астрономическому циклу. Вблизи полнолуния Луна будет ярче обычного.'},
+  {e:'🌑',t:'Новолуние',d:new Date(Date.now()+((P-phase+P)%P)*864e5),s:'Астрономическая фаза Луны',detail:'Расчёт фазы Луны по астрономическому циклу. Вблизи новолуния лунный свет минимален.'}
+ );
+ SH.map(x=>{let d=new Date(now.getFullYear(),x[1]-1,x[2],12);if(d<day0(now))d=new Date(now.getFullYear()+1,x[1]-1,x[2],12);return{e:'🌠',t:x[0],d,s:`Пик метеорного потока · ${x[3]}`,detail:`Ежегодный метеорный поток ${x[0]}. Дата пика взята из астрономического календаря; реальная видимость зависит от облачности, засветки и положения Луны.`}}).forEach(x=>L.push(x));
+ EC.filter(x=>new Date(x[0]+'T12:00')>=day0(now)).forEach(x=>L.push({e:x[1],t:x[2],d:new Date(x[0]+'T12:00'),s:'Астрономическое событие · NASA',detail:x[3]+'. Видимость зависит от географического положения; приложение не утверждает, что событие будет видно из текущего города.'}));
+ L.sort((a,b)=>(a.d||now)-(b.d||now));
+ const eventCards=L.map((x,i)=>{const right=x.d?when(x.d)+'<br><span class="pct">'+fd(x.d)+'</span>':'';return '<div class="gl ev" data-event="'+i+'"><div class="e">'+x.e+'</div><div><b>'+x.t+'</b><p>'+x.s+'</p><div class="evhint">Нажми, чтобы открыть подробности</div></div><div class="w">'+right+'</div></div>'}).join('');
+ $('#evs').innerHTML=eventCards+'<p class="pct" style="text-align:center;margin-top:18px">Погодные события строятся только из текущего прогноза. NOAA используется для геомагнитной активности; NASA/астрономические данные — для астрономических событий.</p>';
+ $$('[data-event]').forEach(el=>el.onclick=()=>{const x=L[+el.dataset.event];$('#shb').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">${x.e} ${x.t}</h3><button class="btn" onclick="closeS()">Готово</button></div><div class="gl" style="margin:14px 0 0;padding:16px;background:rgba(125,155,205,.10)"><b>${x.d?fd(x.d):'Сейчас'}</b><p style="color:var(--sub);line-height:1.55">${eventDetails(x)}</p></div>`;$('#sh').classList.add('on');document.body.classList.add('modal-open')});stag($('#v-e'))
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-dev-event]');if(!el||!S.dev)return;const i=+el.dataset.devEvent;const k=['snow','rain','storm','fog','frost','clear','night'][i];devSet(k)});
+async function loadKp(){try{const r=await(await fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json')).json();const rows=r.map(x=>Array.isArray(x)?{t:x[0],k:+x[1]}:{t:x.time_tag,k:+x.kp}).filter(x=>isFinite(x.k)&&new Date(x.t.replace(' ','T')+(/Z$/.test(x.t)?'':'Z'))>new Date());let b=null;rows.forEach(x=>{if(!b||x.k>b.k)b=x});KP=b?{k:b.k,d:new Date(b.t.replace(' ','T')+(/Z$/.test(b.t)?'':'Z'))}:null}catch(e){KP=null}renderEv()}
+function updateWeatherFX(){
+ const n=D?.hours?.[D.ci],c=S.devWx?.c??n?.c,night=S.devWx?.night??(n?.isDay===0);
+ const temp=S.devWx?.temp??n?.temp??99;
+ const cloud=(S.devWx?.cloud??n?.cloud??0);
+ const storm=Number(c)>=95;
+ const frost=(S.devWx?.frost===true)||(!S.devWx&&temp<=-5);
+ const fog=Number(c)>=45&&Number(c)<50;
+ const rainy=isRain(c);
+ const snowy=isSnow(c);
+ ['wxSun','wxRain','wxClouds','wxFog','wxFrost','wxLightning'].forEach(id=>$('#'+id)?.classList.remove('on'));
+ $$('.mist').forEach(x=>x.classList.remove('on'));
+ document.body.classList.toggle('weather-frost',frost);
+ $('#moon')?.classList.toggle('on',!!night);
+ if(!S.weatherFx && !S.devWx)return;
+ if(storm){$('#wxLightning')?.classList.add('on');$('#wxClouds')?.classList.add('on');}
+ if(!night && !storm && Number(c)===0)$('#wxSun')?.classList.add('on');
+ if(!night && !storm && (c===1||c===2||c===3||cloud>=65))$('#wxClouds')?.classList.add('on');
+ if(rainy&&!night)$('#wxRain')?.classList.add('on');
+ if(fog&&!night){$('#wxFog')?.classList.add('on');$$('.mist').forEach(x=>x.classList.add('on'));}
+ if((cloud>=70||fog)&&!night)$$('.mist').forEach(x=>x.classList.add('on'));
+ if(frost&&!night)$('#wxFrost')?.classList.add('on');
+ if(snowy&&!night)$$('.mist').forEach(x=>x.classList.add('on'));
+}
+
+const DEV_HASH='66ba11c8b57047bc31dcba9dde802fb5f9d55940b0d98e692d4b47f6eead97ad';
+async function unlockDev(){
+ const input=prompt('Введите пароль разработчика');
+ if(input==null)return;
+ const data=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
+ const hash=[...new Uint8Array(data)].map(x=>x.toString(16).padStart(2,'0')).join('');
+ if(hash!==DEV_HASH){alert('Неверный пароль');return}
+ S.dev=true;save();settings();
+}
+function devSet(type){
+ const map={clear:0,clouds:3,rain:61,snow:75,fog:45,storm:95,frost:0};
+ if(type==='night')S.devWx={c:3,night:true,temp:-2,cloud:35};
+ else if(type==='day')S.devWx={c:0,night:false,temp:10,cloud:8};
+ else if(type==='frost')S.devWx={c:0,night:false,temp:-8,cloud:10,frost:true};
+ else if(type==='storm')S.devWx={c:95,night:false,temp:8,cloud:100};
+ else if(type==='fog')S.devWx={c:45,night:false,temp:4,cloud:100};
+ else if(type==='clouds')S.devWx={c:3,night:false,temp:8,cloud:88};
+ else if(type==='rain')S.devWx={c:61,night:false,temp:8,cloud:92};
+ else if(type==='snow')S.devWx={c:75,night:false,temp:-3,cloud:95};
+ else if(type==='reset')S.devWx=null;
+ else S.devWx={c:map[type]??3,night:false,temp:10,cloud:60};
+ theme();updateWeatherFX();snowDraw();syncSnowCaps();
+}
+function devEvents(){
+ const base=[
+  {e:'❄️',t:'Тест: снег',s:'Тестовый погодный режим',detail:'Только режим разработчика.'},
+  {e:'🌧',t:'Тест: дождь',s:'Тестовый погодный режим',detail:'Только режим разработчика.'},
+  {e:'⛈',t:'Тест: гроза',s:'Тестовый погодный режим',detail:'Только режим разработчика.'},
+  {e:'🌫',t:'Тест: туман',s:'Тестовый погодный режим',detail:'Только режим разработчика.'},
+  {e:'🧊',t:'Тест: мороз',s:'Тестовый погодный режим',detail:'Только режим разработчика.'},
+  {e:'☀️',t:'Тест: ясное небо',s:'Тестовый погодный режим',detail:'Только режим разработчика.'},
+  {e:'🌙',t:'Тест: ночь',s:'Тестовый режим Луны',detail:'Только режим разработчика.'}
+ ];
+ $('#evs').innerHTML=base.map((x,i)=>`<div class="gl ev" data-dev-event="${i}"><div class="e">${x.e}</div><div><b>${x.t}</b><p>${x.s}</p></div><div class="w">TEST</div></div>`).join('');
+}
+
+function settings(){
+ const seg=(k,o)=>`<div class="seg">${o.map(([v,l])=>`<button class="${S[k]==v?'a':''}" onclick="S.${k}='${v}';save();theme();settings();D&&render()">${l}</button>`).join('')}</div>`;
+ const snowSeg=`<div class="seg">${[['weather','По погоде'],['always','Всегда'],['off','Выкл.']].map(([v,l])=>`<button class="${S.snowMode==v?'a':''}" onclick="S.snowMode='${v}';save();settings();snowDraw()"> ${l}</button>`).join('')}</div>`;
+ $('#v-s').innerHTML=`<div class="ptitle">Настройки</div>
+ <div class="gl"><div class="row"><span>Город</span><button class="btn" onclick="changeCity()">${S.city?.n||'Выбрать'}</button></div><div class="row">Тема${seg('th',[['auto','Авто'],['light','День'],['dark','Ночь']])}</div><div class="row">Градусы${seg('u',[['c','°C'],['f','°F']])}</div><div class="row">Снег${snowSeg}</div><div class="row">Интерфейс по погоде<input type="checkbox" ${S.weatherFx?'checked':''} onchange="S.weatherFx=this.checked?1:0;save();updateWeatherFX()"></div><p class="pct">«По погоде» включает снег только при снежных условиях. «Всегда» оставляет снег поверх интерфейса независимо от прогноза.</p></div>
+ <div class="gl"><h3>Рабочие метеомодели</h3>${Object.keys(PROVIDERS).map(m=>{const p=PROVIDERS[m],on=S.models.includes(m);return`<label class="row provider ${on?'':'off'}"><span class="logo">${p.icon}</span><span class="meta"><b>${p.name}</b><small>${p.org}${on&&SC[m]?' · согласованность '+SC[m]+'%':''}</small></span><input type="checkbox" ${on?'checked':''} onchange="tg('${m}',this.checked)"></label>`}).join('')}
+ <p class="pct">Процент — не официальная точность. Это внутренняя согласованность моделей между собой на ближайших 48 часах. Для реальной точности нужна проверка прогноза по архивным фактам.</p></div>
+ <div class="gl"><h3>Дополнительные поставщики</h3>${EXTERNAL.map(p=>`<div class="row provider off"><span class="logo">${p.icon}</span><span class="meta"><b>${p.name}</b><small>${p.org} · ${p.note}</small></span><span class="badge warn">API key</span></div>`).join('')}<p class="pct">Это отдельные коммерческие API. Они не являются источниками Open-Meteo и подключаются только после получения собственных ключей; не смешиваю их с рабочими моделями без реальной авторизации.</p></div>
+ <div class="gl"><h3>Ключи API (необязательно)</h3><input class="api-input" type="password" placeholder="Google Weather API key" value="${S.keys.google||''}" onchange="S.keys.google=this.value.trim();save()"><div style="height:8px"></div><input class="api-input" type="password" placeholder="Yandex Weather API key" value="${S.keys.yandex||''}" onchange="S.keys.yandex=this.value.trim();save()"><div style="height:8px"></div><input class="api-input" type="password" placeholder="Weather Company API key" value="${S.keys.weathercom||''}" onchange="S.keys.weathercom=this.value.trim();save()"><p class="pct">Для продакшена эти ключи лучше хранить на сервере/прокси, а не в HTML.</p></div>
+ <div class="gl"><h3>Разработчик</h3><div class="row"><span>Режим разработчика</span><button class="btn" onclick="S.dev?settings():unlockDev()">${S.dev?'Открыт':'Открыть'}</button></div>${S.dev?`<div class="devpanel"><p class="pct">Тестовые режимы не влияют на реальные данные после перезагрузки.</p><div class="devgrid">${[['clear','Ясно'],['clouds','Облачно'],['rain','Дождь'],['snow','Снег'],['fog','Туман'],['storm','Гроза'],['frost','Мороз'],['night','Ночь'],['day','День'],['reset','Сброс']].map(([k,l])=>`<button class="btn" onclick="devSet('${k}')">${l}</button>`).join('')}</div><button class="btn" style="width:100%;margin-top:8px" onclick="devEvents()">Тестовые события</button><button class="btn" style="width:100%;margin-top:8px" onclick="renderEv()">Вернуть реальные события</button></div>`:''}</div>
+ <div class="gl"><button class="btn" style="width:100%" onclick="tab('w');tut(0)">Показать обучение</button></div>`;
+ stag($('#v-s'))
+}
+function tg(m,on){S.models=on?[...new Set([...S.models,m])]:S.models.filter(x=>x!==m);if(!S.models.length)S.models=['ecmwf_ifs025'];save();load().then(settings)}
+function moveTabIndicator(){const nav=$('#tabs'),active=nav?.querySelector('button.a'),ind=nav?.querySelector('.tab-indicator');if(!nav||!active||!ind)return;const nr=nav.getBoundingClientRect(),ar=active.getBoundingClientRect();ind.style.width=ar.width+'px';ind.style.transform=`translateX(${ar.left-nr.left}px)`}
+function tab(v){$$('.view').forEach(e=>e.classList.toggle('on',e.id=='v-'+v));$$('#tabs button').forEach(b=>b.classList.toggle('a',b.dataset.v==v));moveTabIndicator();if(v=='s')settings();if(v=='e')renderEv();scrollTo({top:0,behavior:'smooth'})}
+$$('#tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.v));addEventListener('resize',moveTabIndicator);requestAnimationFrame(moveTabIndicator);
+function citySearchInput(v, target){const R=target;if(v.trim().length<2){R.innerHTML='';return}clearTimeout(citySearchInput.tm);citySearchInput.tm=setTimeout(async()=>{try{const r=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=ru&name='+encodeURIComponent(v.trim()))).json();R.innerHTML=(r.results||[]).map((c,i)=>`<button class="btn" data-ci="${i}" style="display:block;width:100%;margin:6px 0;text-align:left">${c.name}<small style="display:block;color:var(--sub)">${[c.admin1,c.country].filter(Boolean).join(', ')}</small></button>`).join('')||'<p class="pct">Ничего не найдено</p>';R._results=r.results||[];$$('[data-ci]',R).forEach(b=>b.onclick=()=>{const c=R._results[+b.dataset.ci];S.city={n:c.name,la:c.latitude,lo:c.longitude};S.citySet=1;save();closeS();load()})}catch(e){R.innerHTML='<p class="pct">Поиск временно недоступен</p>'}},300)}
+function chooseCity(force=false){$('#shb').innerHTML=`<div><h2 style="margin:0 0 6px">Выбери город</h2><p class="pct">Он сохранится на этом устройстве. Изменить его можно позже в настройках.</p><input id="cityInput" class="api-input" placeholder="Название города" autocomplete="off"><div id="cityResults" style="margin-top:10px"></div></div>`;$('#sh').classList.add('on');document.body.classList.add('modal-open');const inp=$('#cityInput');inp.oninput=()=>citySearchInput(inp.value,$('#cityResults'));inp.focus();$('#sh').onclick=e=>{if(e.target.id==='sh'&&!force)closeS()}}
+function changeCity(){chooseCity(true)}
+function initCity(){if(!S.citySet){chooseCity(true);return}load()}
+const TS=[['👋','Добро пожаловать','Погода собирается из нескольких мировых метеомоделей, а не из одного случайного источника.'],['❄️','Новый снег','Снег теперь лежит на верхних краях стеклянных окон и не пересоздаётся при обычной прокрутке. Тап по окну сдвигает снежную кромку вниз.'],['🌦','Погода оживает','В настройках можно включить адаптивный фон: солнце, дождь, облака, туман и мороз меняют интерфейс.'],['✨','Особые события','Нажми на событие, чтобы открыть подробное объяснение простым языком.']];
+function tut(i){const t=TS[i];$('#tutb').innerHTML=`<div class="e">${t[0]}</div><h2 style="margin:10px 0 6px;letter-spacing:-.03em">${t[1]}</h2><p>${t[2]}</p><div class="dots">${TS.map((_,k)=>`<i class="${k==i?'a':''}"></i>`).join('')}</div><button class="btn pri" id="tn" style="width:100%">${i<TS.length-1?'Дальше':'Начать'}</button>`;$('#tut').classList.add('on');document.body.classList.add('modal-open');$('#tn').onclick=()=>{if(i<TS.length-1)tut(i+1);else {$('#tut').classList.remove('on');document.body.classList.remove('modal-open');try{localStorage.setItem('wxt3','1')}catch(e){};if(!S.citySet)chooseCity(true)}}}
+/* ---------- snow: small stable balls attached to glass windows ---------- */
+const cv=$('#snow'),cx=cv.getContext('2d');let fl=[],snowRaf=0,snowCaps=new WeakMap(),snowSyncTimer=0;
+function rs(){const r=Math.min(devicePixelRatio||1,1.5);cv.width=innerWidth*r;cv.height=innerHeight*r;cx.setTransform(r,0,0,r,0,0)}
+rs();addEventListener('resize',()=>{rs();snowCaps=new WeakMap();syncSnowCaps()});
+for(let i=0;i<13;i++)fl.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*1.05+.45,s:Math.random()*.22+.10,p:Math.random()*6});
+function snowTargets(){return $$('.gl').filter(el=>el.offsetWidth>180&&!el.closest('.tabs,.sheet,.tut,.favs')&&getComputedStyle(el).display!=='none')}
+function capFor(el){let box=snowCaps.get(el);if(box&&box.isConnected)return box;box=document.createElement('span');box.className='snow-balls';box.setAttribute('aria-hidden','true');const count=Math.max(5,Math.min(10,Math.round(el.offsetWidth/60)));for(let i=0;i<count;i++){const d=document.createElement('i');d.className='snow-dot';const x=3+(i/(count-1))*94+(Math.random()*5-2.5);const y=Math.random()*6-2;const sc=.72+Math.random()*.55;d.style.left=x+'%';d.style.setProperty('--dy',y+'px');d.style.setProperty('--sc',sc);box.appendChild(d)}el.appendChild(box);snowCaps.set(el,box);return box}
+function syncSnowCaps(){const active=snowActive();if(active)snowTargets().forEach(capFor);$$('.snow-balls').forEach(box=>{const host=box.parentElement;if(!active||!host||host.closest('.tabs,.sheet,.tut,.favs')||getComputedStyle(host).display==='none')box.remove()})}
+function startSnowSync(){clearInterval(snowSyncTimer);syncSnowCaps();snowSyncTimer=setInterval(syncSnowCaps,1200)}
+function snowActive(){const c=S.devWx?.c??D?.hours?.[D.ci]?.c;return !$('.sheet.on,.tut.on')&&S.snowMode!=='off'&&(S.snowMode==='always'||(S.snowMode==='weather'&&c!=null&&isSnow(c)))}
+document.addEventListener('pointerdown',e=>{if(!snowActive())return;const dot=e.target.closest('.snow-dot');if(!dot)return;dot.classList.add('is-shaken');setTimeout(()=>{if(dot.isConnected)dot.remove()},430)});
+function snowDraw(){cx.clearRect(0,0,innerWidth,innerHeight);if(snowActive()){const dk=document.documentElement.dataset.theme==='dark';cx.fillStyle=dk?'rgba(255,255,255,.58)':'rgba(255,255,255,.64)';fl.forEach(a=>{a.y+=a.s;a.p+=.01;a.x+=Math.sin(a.p)*.06;if(a.y>innerHeight+5){a.y=-5;a.x=10+Math.random()*(innerWidth-20)}cx.globalAlpha=.34;cx.beginPath();cx.arc(a.x,a.y,a.r,0,Math.PI*2);cx.fill()})}cx.globalAlpha=1;snowRaf=requestAnimationFrame(snowDraw)}
+function startSnow(){cancelAnimationFrame(snowRaf);startSnowSync();snowRaf=requestAnimationFrame(snowDraw)}startSnow();
+
+try{if(!localStorage.getItem('wxt3'))tut(0);else initCity()}catch(e){initCity()}
+loadKp();setInterval(load,15*60*1000);
+</script></body></html>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_pill_bg">#24FFFFFF</color>
+    <color name="notif_pill_frost_bg">#2E38BDF8</color>
+    <color name="notif_pill_storm_bg">#30F59E0B</color>
+    <color name="notif_pill_rain_bg">#2E60A5FA</color>
+    <color name="notif_hero_bg">#2B38BDF8</color>
+    <color name="notif_accent_frost">#FF7DD3FC</color>
+    <color name="notif_accent_storm">#FFFBBF24</color>
+    <color name="notif_accent_daily">#FF93C5FD</color>
+    <color name="notif_text_muted">#FFCBD5E1</color>
+    <color name="notif_pill_stroke">#26FFFFFF</color>
+</resources>

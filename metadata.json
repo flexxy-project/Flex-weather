@@ -1,0 +1,8 @@
+{
+  "name": "SnowCraft Weather",
+  "description": "Interactive weather app featuring realistic, physics-based snowfall that you can clear away with a simple tap.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
