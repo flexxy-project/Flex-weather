@@ -59,11 +59,13 @@ import com.example.data.model.isStormCode
 import com.example.ui.theme.LocalLiquidPalette
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 private data class StarPoint(
   val xNorm: Float,
@@ -296,7 +298,7 @@ fun WeatherFXBackground(
   val cardBlurEffect =
     remember(density, backdropState.enabled, backdropState.bgBlurScale) {
       if (backdropState.enabled) {
-        val radiusPx = with(density) { (4.5f * backdropState.bgBlurScale).dp.toPx().coerceAtLeast(1f) }
+        val radiusPx = with(density) { (18f * backdropState.bgBlurScale).dp.toPx().coerceAtLeast(1f) }
         createMinimalCardBlurEffect(radiusPx)
       } else {
         null
@@ -440,6 +442,56 @@ fun WeatherFXBackground(
   var lastBlurSignature by remember { mutableIntStateOf(0) }
   var lastBlurUpdateMs by remember { mutableLongStateOf(0L) }
 
+  val fxAnimating =
+    appInForeground &&
+      (driftActive ||
+        cloudsWeight > 0.005f ||
+        fogWeight > 0.005f ||
+        windWeight > 0.005f ||
+        stormWeight > 0.005f)
+  val skyTransitioning =
+    bgTop != targetSky.top ||
+      bgMid != targetSky.mid ||
+      bgBottom != targetSky.bottom ||
+      (nightWeight > 0.005f && nightWeight < 0.995f) ||
+      (sunWeight > 0.005f && sunWeight < 0.995f) ||
+      (cloudsWeight > 0.005f && cloudsWeight < 0.995f) ||
+      (fogWeight > 0.005f && fogWeight < 0.995f) ||
+      (frostWeight > 0.005f && frostWeight < 0.995f)
+
+  if (backdropState.enabled) {
+    val resumeNonce = backdropState.resumeNonce
+    LaunchedEffect(
+      weatherCode,
+      isNight,
+      cloudCover,
+      windKmh,
+      weatherFxEnabled,
+      isFrostActive,
+      forceSnow,
+      forceRain,
+      palette.isDark,
+      resumeNonce,
+    ) {
+      backdropState.bgBlurVersion++
+      if (!fxAnimating) {
+        // Track the 850ms sky palette / FX fade-out transition cleanly when FX are off
+        repeat(8) {
+          delay(115L)
+          backdropState.bgBlurVersion++
+        }
+      }
+    }
+    LaunchedEffect(appInForeground, fxAnimating, stormWeight > 0.005f) {
+      if (!appInForeground || !fxAnimating) return@LaunchedEffect
+      val intervalMs = if (stormWeight > 0.005f) 72L else 140L
+      while (true) {
+        delay(intervalMs)
+        backdropState.bgBlurVersion++
+      }
+    }
+  }
+
   Box(
     modifier =
       modifier
@@ -447,6 +499,7 @@ fun WeatherFXBackground(
         .drawWithContent {
           val bgLayer = backdropState.bgLayer
           val bgBlurLayer = backdropState.bgBlurLayer
+          val resumeNonce = backdropState.resumeNonce
           if (backdropState.enabled && bgLayer != null && bgBlurLayer != null && size.width >= 1f && size.height >= 1f) {
             bgLayer.record {
               this@drawWithContent.drawContent()
@@ -458,27 +511,27 @@ fun WeatherFXBackground(
                 lastBlurEffectRef[0] = cardBlurEffect
               }
               val blurScale = backdropState.bgBlurScale
-              val scaledW = (size.width * blurScale).roundToInt().coerceAtLeast(1)
-              val scaledH = (size.height * blurScale).roundToInt().coerceAtLeast(1)
-              val sig =
-                ((((weatherCode ?: -1) * 31 + (if (isNight) 1 else 0)) * 31 +
-                  (cloudCover?.roundToInt() ?: -1)) * 31 +
-                  (windKmh?.roundToInt() ?: -1)) * 31 +
-                  (if (isFrostActive) 2 else 0) +
-                  (if (weatherFxEnabled) 4 else 0) +
-                  (if (forceSnow) 8 else 0) +
-                  (if (forceRain) 16 else 0) +
-                  scaledW * 7 + scaledH * 13 + bgTop.value.hashCode()
-              val fxAnimating =
-                appInForeground &&
-                  (driftActive ||
-                    cloudsWeight > 0.005f ||
-                    fogWeight > 0.005f ||
-                    windWeight > 0.005f ||
-                    stormWeight > 0.005f)
+              val scaledW = ceil(size.width * blurScale).toInt().coerceAtLeast(1)
+              val scaledH = ceil(size.height * blurScale).toInt().coerceAtLeast(1)
+              var sig = (weatherCode ?: -1)
+              sig = sig * 31 + (if (isNight) 1 else 0)
+              sig = sig * 31 + (cloudCover?.roundToInt() ?: -1)
+              sig = sig * 31 + (windKmh?.roundToInt() ?: -1)
+              sig = sig * 31 + (if (isFrostActive) 2 else 0) + (if (weatherFxEnabled) 4 else 0) + (if (forceSnow) 8 else 0) + (if (forceRain) 16 else 0)
+              sig = sig * 31 + (if (palette.isDark) 1 else 0)
+              sig = sig * 31 + scaledW * 7 + scaledH * 13 + resumeNonce * 17
+              sig = sig * 31 + bgTop.value.hashCode()
+              sig = sig * 31 + bgMid.value.hashCode()
+              sig = sig * 31 + bgBottom.value.hashCode()
+              sig = sig * 31 + (nightWeight * 20f).roundToInt()
+              sig = sig * 31 + (sunWeight * 20f).roundToInt()
+              sig = sig * 31 + (cloudsWeight * 20f).roundToInt()
+              sig = sig * 31 + (fogWeight * 20f).roundToInt()
+              sig = sig * 31 + (frostWeight * 20f).roundToInt()
+
               val nowMs = System.currentTimeMillis()
               val minIntervalMs = if (stormWeight > 0.005f) 48L else 96L
-              val periodicRefresh = fxAnimating && (nowMs - lastBlurUpdateMs) >= minIntervalMs
+              val periodicRefresh = (fxAnimating || skyTransitioning) && (nowMs - lastBlurUpdateMs) >= minIntervalMs
               if (!backdropState.bgReady || sig != lastBlurSignature || periodicRefresh) {
                 lastBlurSignature = sig
                 lastBlurUpdateMs = nowMs
@@ -487,7 +540,9 @@ fun WeatherFXBackground(
                     drawLayer(bgLayer)
                   }
                 }
-                backdropState.bgReady = true
+                if (!backdropState.bgReady) {
+                  backdropState.bgReady = true
+                }
               }
             }
           } else {

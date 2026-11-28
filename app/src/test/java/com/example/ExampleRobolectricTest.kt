@@ -3,6 +3,7 @@ package com.example
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1909,5 +1910,56 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("update_later_button").performClick()
     assertEquals(1, downloaded)
     assertEquals(1, dismissed)
+  }
+
+  @Test
+  fun `events screen cards and bottom bar scroll cleanly with synchronized backdrop state`() {
+    var clickedEventId = ""
+    val listState = androidx.compose.foundation.lazy.LazyListState()
+    val events =
+      List(5) { idx ->
+        com.example.data.model.WeatherEventItem(
+          id = "ev_$idx",
+          emoji = "🌕",
+          title = "Событие $idx",
+          subtitle = "Описание $idx",
+          detail = "Подробности события $idx",
+          dateMillis = 1_795_824_000_000L + idx * 86_400_000L,
+        )
+      }
+    val state =
+      AppUiState(
+        activeTab = MainTab.EVENTS,
+        events = events,
+        settings = UserSettings(notificationSetupDone = true),
+      )
+
+    composeTestRule.setContent {
+      WeatherGlassTheme(darkTheme = true) {
+        androidx.compose.foundation.layout.Box(
+          modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+        ) {
+          com.example.ui.screens.EventsScreen(
+            uiState = state,
+            onEventClick = { clickedEventId = it.id },
+            onShedSnow = {},
+            listState = listState,
+          )
+          LiquidBottomBar(
+            activeTab = state.activeTab,
+            onSelectTab = {},
+            modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+            activeListState = listState,
+          )
+        }
+      }
+    }
+
+    composeTestRule.onNodeWithTag("event_card_ev_0").performClick()
+    assertEquals("ev_0", clickedEventId)
+
+    composeTestRule.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasTestTag("event_card_ev_4"))
+    composeTestRule.onNodeWithTag("event_card_ev_4").performClick()
+    assertEquals("ev_4", clickedEventId)
   }
 }

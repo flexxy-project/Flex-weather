@@ -25,7 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -67,7 +67,6 @@ import com.example.ui.viewmodel.WeatherViewModel
 import com.example.widgets.EXTRA_WIDGET_DESTINATION
 import com.example.widgets.WidgetGallerySheet
 import com.example.widgets.buildWidgetSnapshot
-import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
   private var latestDestinationState = mutableStateOf<String?>(null)
@@ -180,30 +179,38 @@ fun WeatherAppRoot(
   val eventsListState = rememberLazyListState()
   val settingsListState = rememberLazyListState()
 
-  if (backdropState.enabled && !uiState.hasModalOpen) {
-    LaunchedEffect(
-      backdropState,
-      weatherListState,
-      eventsListState,
-      settingsListState,
-      uiState.activeTab,
-      uiState.weatherState,
-    ) {
-      snapshotFlow {
-        val activeList =
-          when (uiState.activeTab) {
-            MainTab.WEATHER -> weatherListState
-            MainTab.EVENTS -> eventsListState
-            MainTab.SETTINGS -> settingsListState
-          }
-        Triple(
-          activeList.firstVisibleItemIndex,
-          activeList.firstVisibleItemScrollOffset,
-          uiState.activeTab,
-        )
-      }.collectLatest {
-        backdropState.backdropVersion++
+  // Ensure ON_START triggers a clean backdrop re-capture if GPU caches were evicted in background
+  DisposableEffect(lifecycleOwner, backdropState) {
+    val observer =
+      LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_START && backdropState.enabled) {
+          backdropState.resumeNonce++
+          backdropState.screensVersion++
+        }
       }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  // Smoothly refresh bottom bar backdrop during the 240ms tab Crossfade, then stay 0-cost idle
+  if (backdropState.enabled) {
+    LaunchedEffect(uiState.activeTab) {
+      val startNs = withFrameNanos { it }
+      while (true) {
+        val nowNs = withFrameNanos { it }
+        backdropState.screensVersion++
+        if (nowNs - startNs >= 320_000_000L) break
+      }
+    }
+    LaunchedEffect(
+      uiState.weatherState,
+      uiState.events,
+      uiState.settings,
+      uiState.hasModalOpen,
+      uiState.isRefreshing,
+      uiState.shakenCardIds,
+    ) {
+      backdropState.screensVersion++
     }
   }
 
@@ -237,12 +244,16 @@ fun WeatherAppRoot(
               Modifier
                 .fillMaxSize()
                 .drawWithContent {
+                  @Suppress("UNUSED_VARIABLE")
+                  val screensVer = backdropState.screensVersion
                   val screensLayer = backdropState.screensLayer
                   if (backdropState.enabled && screensLayer != null && size.width >= 1f && size.height >= 1f) {
                     screensLayer.record {
                       this@drawWithContent.drawContent()
                     }
-                    backdropState.screensReady = true
+                    if (!backdropState.screensReady) {
+                      backdropState.screensReady = true
+                    }
                     drawLayer(screensLayer)
                   } else {
                     drawContent()
@@ -341,6 +352,12 @@ fun WeatherAppRoot(
             modifier = Modifier.fillMaxSize(),
           )
 
+          val activeListState =
+            when (uiState.activeTab) {
+              MainTab.WEATHER -> weatherListState
+              MainTab.EVENTS -> eventsListState
+              MainTab.SETTINGS -> settingsListState
+            }
           LiquidBottomBar(
             activeTab = uiState.activeTab,
             onSelectTab = { viewModel.selectTab(it) },
@@ -349,6 +366,7 @@ fun WeatherAppRoot(
             snowGeneration = uiState.snowGeneration,
             onShedSnow = { viewModel.shedSnowOnCard(it) },
             modifier = Modifier.align(Alignment.BottomCenter),
+            activeListState = activeListState,
           )
 
         val dayIdx = uiState.selectedDayIndex

@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -20,11 +21,6 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import org.intellij.lang.annotations.Language
 
-import androidx.compose.ui.geometry.Offset
-
-@Stable
-class OffsetHolder(var value: Offset = Offset.Zero)
-
 val LocalAppInForeground = staticCompositionLocalOf { true }
 
 @Stable
@@ -35,9 +31,11 @@ class AppBackdropState(
   val screensLayer: GraphicsLayer?,
   val bgBlurScale: Float = 0.25f,
 ) {
-  var bgReady: Boolean = false
-  var screensReady: Boolean = false
-  var backdropVersion by mutableIntStateOf(0)
+  var bgReady by mutableStateOf(false)
+  var screensReady by mutableStateOf(false)
+  var bgBlurVersion by mutableIntStateOf(0)
+  var screensVersion by mutableIntStateOf(0)
+  var resumeNonce by mutableIntStateOf(0)
 }
 
 val LocalAppBackdropState =

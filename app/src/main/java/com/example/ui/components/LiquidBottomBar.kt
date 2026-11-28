@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -47,20 +47,226 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.data.model.MainTab
 import com.example.ui.theme.LocalLiquidPalette
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private data class LiquidBarBackdropElement(
+  val backdrop: AppBackdropState,
+  val pillBackdropLayer: GraphicsLayer?,
+  val effectController: LiquidBarEffectController?,
+  val activeListState: LazyListState?,
+  val blurPx: Float,
+  val pillRadiusPx: Float,
+  val activeXPx: Float,
+  val activeWidthPx: Float,
+  val isDark: Boolean,
+  val fallbackGlassBrush: Brush,
+  val chromaticBorderBrush: Brush,
+  val strokeOffsetPx: Float,
+  val strokeWidthPx: Float,
+) : ModifierNodeElement<LiquidBarBackdropNode>() {
+  override fun create(): LiquidBarBackdropNode =
+    LiquidBarBackdropNode(
+      backdrop = backdrop,
+      pillBackdropLayer = pillBackdropLayer,
+      effectController = effectController,
+      activeListState = activeListState,
+      blurPx = blurPx,
+      pillRadiusPx = pillRadiusPx,
+      activeXPx = activeXPx,
+      activeWidthPx = activeWidthPx,
+      isDark = isDark,
+      fallbackGlassBrush = fallbackGlassBrush,
+      chromaticBorderBrush = chromaticBorderBrush,
+      strokeOffsetPx = strokeOffsetPx,
+      strokeWidthPx = strokeWidthPx,
+    )
+
+  override fun update(node: LiquidBarBackdropNode) {
+    val changed =
+      node.backdrop !== backdrop ||
+        node.pillBackdropLayer !== pillBackdropLayer ||
+        node.effectController !== effectController ||
+        node.activeListState !== activeListState ||
+        node.blurPx != blurPx ||
+        node.pillRadiusPx != pillRadiusPx ||
+        abs(node.activeXPx - activeXPx) >= 0.25f ||
+        abs(node.activeWidthPx - activeWidthPx) >= 0.25f ||
+        node.isDark != isDark ||
+        node.fallbackGlassBrush != fallbackGlassBrush ||
+        node.chromaticBorderBrush != chromaticBorderBrush ||
+        node.strokeOffsetPx != strokeOffsetPx ||
+        node.strokeWidthPx != strokeWidthPx
+    node.backdrop = backdrop
+    node.pillBackdropLayer = pillBackdropLayer
+    node.effectController = effectController
+    node.activeListState = activeListState
+    node.blurPx = blurPx
+    node.pillRadiusPx = pillRadiusPx
+    node.activeXPx = activeXPx
+    node.activeWidthPx = activeWidthPx
+    node.isDark = isDark
+    node.fallbackGlassBrush = fallbackGlassBrush
+    node.chromaticBorderBrush = chromaticBorderBrush
+    node.strokeOffsetPx = strokeOffsetPx
+    node.strokeWidthPx = strokeWidthPx
+    if (changed) {
+      node.invalidateDraw()
+    }
+  }
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "liquidBarBackdrop"
+  }
+}
+
+private class LiquidBarBackdropNode(
+  var backdrop: AppBackdropState,
+  var pillBackdropLayer: GraphicsLayer?,
+  var effectController: LiquidBarEffectController?,
+  var activeListState: LazyListState?,
+  var blurPx: Float,
+  var pillRadiusPx: Float,
+  var activeXPx: Float,
+  var activeWidthPx: Float,
+  var isDark: Boolean,
+  var fallbackGlassBrush: Brush,
+  var chromaticBorderBrush: Brush,
+  var strokeOffsetPx: Float,
+  var strokeWidthPx: Float,
+) : Modifier.Node(),
+  DrawModifierNode,
+  LayoutAwareModifierNode,
+  GlobalPositionAwareModifierNode {
+
+  private var rootOffset: Offset = Offset.Zero
+  private var hasRootOffset: Boolean = false
+  private var lastAppliedEffect: RenderEffect? = null
+
+  override fun onDetach() {
+    hasRootOffset = false
+  }
+
+  override fun onPlaced(coordinates: LayoutCoordinates) {
+    updateOffset(coordinates)
+  }
+
+  override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+    updateOffset(coordinates)
+  }
+
+  private fun updateOffset(coordinates: LayoutCoordinates) {
+    if (!coordinates.isAttached) return
+    val pos = coordinates.positionInRoot()
+    if (!hasRootOffset || abs(pos.x - rootOffset.x) > 0.25f || abs(pos.y - rootOffset.y) > 0.25f) {
+      rootOffset = pos
+      hasRootOffset = true
+      invalidateDraw()
+    }
+  }
+
+  override fun ContentDrawScope.draw() {
+    // Synchronously observe scroll, background updates, tab crossfades, and readiness
+    val list = activeListState
+    @Suppress("UNUSED_VARIABLE")
+    val scrollIndex = list?.firstVisibleItemIndex ?: 0
+    @Suppress("UNUSED_VARIABLE")
+    val scrollOffset = list?.firstVisibleItemScrollOffset ?: 0
+    @Suppress("UNUSED_VARIABLE")
+    val blurVer = backdrop.bgBlurVersion
+    @Suppress("UNUSED_VARIABLE")
+    val screensVer = backdrop.screensVersion
+    val bgReady = backdrop.bgReady
+    val screensReady = backdrop.screensReady
+
+    val layer = pillBackdropLayer
+    val controller = effectController
+    val bgLayer = backdrop.bgLayer
+    val screensLayer = backdrop.screensLayer
+
+    if (
+      backdrop.enabled &&
+      layer != null &&
+      controller != null &&
+      bgLayer != null &&
+      bgReady &&
+      hasRootOffset &&
+      size.width >= 2f &&
+      size.height >= 2f
+    ) {
+      val effect =
+        controller.buildRenderEffect(
+          blurPx = blurPx,
+          widthPx = size.width,
+          heightPx = size.height,
+          pillRadiusPx = pillRadiusPx,
+          activeX = activeXPx,
+          activeWidth = activeWidthPx,
+          isDark = isDark,
+        )
+      if (lastAppliedEffect !== effect) {
+        layer.renderEffect = effect
+        lastAppliedEffect = effect
+      }
+      val off = rootOffset
+      val layerSize =
+        IntSize(
+          size.width.roundToInt().coerceAtLeast(1),
+          size.height.roundToInt().coerceAtLeast(1),
+        )
+      layer.record(size = layerSize) {
+        clipRect(0f, 0f, size.width, size.height) {
+          translate(left = -off.x, top = -off.y) {
+            drawLayer(bgLayer)
+            if (screensReady && screensLayer != null) {
+              drawLayer(screensLayer)
+            }
+          }
+        }
+      }
+      drawLayer(layer)
+    } else {
+      drawRect(brush = fallbackGlassBrush)
+    }
+
+    drawContent()
+
+    drawRoundRect(
+      brush = chromaticBorderBrush,
+      topLeft = Offset(strokeOffsetPx, strokeOffsetPx),
+      size =
+        Size(
+          (size.width - strokeOffsetPx * 2f).coerceAtLeast(1f),
+          (size.height - strokeOffsetPx * 2f).coerceAtLeast(1f),
+        ),
+      cornerRadius = CornerRadius(pillRadiusPx, pillRadiusPx),
+      style = Stroke(width = strokeWidthPx),
+    )
+  }
+}
 
 @Composable
 fun LiquidBottomBar(
@@ -71,6 +277,7 @@ fun LiquidBottomBar(
   snowGeneration: Long = 1L,
   onShedSnow: (String) -> Unit = {},
   modifier: Modifier = Modifier,
+  activeListState: LazyListState? = null,
 ) {
   val palette = LocalLiquidPalette.current
   val backdrop = LocalAppBackdropState.current
@@ -86,14 +293,18 @@ fun LiquidBottomBar(
     remember(backdrop.enabled, isInspection) {
       if (backdrop.enabled) LiquidBarEffectController(isAgslLiquidShaderSupported(isInspection)) else null
     }
-  val barRootOffset = remember { OffsetHolder() }
-  val lastAppliedEffect = remember { arrayOfNulls<RenderEffect>(1) }
 
   val fallbackGlassBrush =
     remember(palette) {
-      Brush.linearGradient(
-        listOf(palette.glassTop, palette.glassMid, palette.glassBottom),
-      )
+      if (palette.isDark) {
+        Brush.linearGradient(
+          listOf(Color(0xC21C2B46), Color(0xB4121D32), Color(0xC0243B60)),
+        )
+      } else {
+        Brush.linearGradient(
+          listOf(Color(0xDEFFFFFF), Color(0xCCEAF2FC), Color(0xBED2E4FA)),
+        )
+      }
     }
   val bubbleBgBrush =
     remember(palette.isDark) {
@@ -155,11 +366,6 @@ fun LiquidBottomBar(
           .widthIn(max = 380.dp)
           .fillMaxWidth()
           .height(66.dp)
-          .onGloballyPositioned { coords ->
-            if (coords.isAttached) {
-              barRootOffset.value = coords.positionInRoot()
-            }
-          }
           .snowCap(
             capId = "bottom_bar",
             isSnowActive = isSnowActive,
@@ -178,6 +384,8 @@ fun LiquidBottomBar(
       val padPx = with(density) { 5.dp.toPx() }
       val blurPx = with(density) { 9.dp.toPx() }
       val pillRadiusPx = with(density) { 33.dp.toPx() }
+      val strokeOffsetPx = with(density) { 0.8.dp.toPx() }
+      val strokeWidthPx = with(density) { 1.35.dp.toPx() }
       val itemWidth = (maxWidth - 10.dp) / tabs.size
       val indicatorOffset by
         animateDpAsState(
@@ -197,64 +405,23 @@ fun LiquidBottomBar(
         modifier =
           Modifier
             .fillMaxSize()
-            .drawWithContent {
-              // Observe backdrop version so scroll/fx changes invalidate bar refraction
-              @Suppress("UNUSED_VARIABLE")
-              val ver = backdrop.backdropVersion
-
-              val bgLayer = backdrop.bgLayer
-              val screensLayer = backdrop.screensLayer
-              if (
-                backdrop.enabled &&
-                pillBackdropLayer != null &&
-                effectController != null &&
-                bgLayer != null &&
-                backdrop.bgReady &&
-                size.width >= 2f &&
-                size.height >= 2f
-              ) {
-                val effect =
-                  effectController.buildRenderEffect(
-                    blurPx = blurPx,
-                    widthPx = size.width,
-                    heightPx = size.height,
-                    pillRadiusPx = pillRadiusPx,
-                    activeX = activeXPx,
-                    activeWidth = activeWidthPx,
-                    isDark = palette.isDark,
-                  )
-                if (lastAppliedEffect[0] !== effect) {
-                  pillBackdropLayer.renderEffect = effect
-                  lastAppliedEffect[0] = effect
-                }
-                val rootOff = barRootOffset.value
-                pillBackdropLayer.record {
-                  clipRect(0f, 0f, size.width, size.height) {
-                    translate(left = -rootOff.x, top = -rootOff.y) {
-                      drawLayer(bgLayer)
-                      if (backdrop.screensReady && screensLayer != null) {
-                        drawLayer(screensLayer)
-                      }
-                    }
-                  }
-                }
-                drawLayer(pillBackdropLayer)
-              } else {
-                // Clean translucent glass fallback
-                drawRect(brush = fallbackGlassBrush)
-              }
-
-              drawContent()
-
-              // Specular top bevel sheen & crisp chromatic glass edge
-              drawRoundRect(
-                brush = chromaticBorderBrush,
-                topLeft = Offset(0.8.dp.toPx(), 0.8.dp.toPx()),
-                size = Size((size.width - 1.6.dp.toPx()).coerceAtLeast(1f), (size.height - 1.6.dp.toPx()).coerceAtLeast(1f)),
-                cornerRadius = CornerRadius(pillRadiusPx, pillRadiusPx),
-                style = Stroke(width = 1.35.dp.toPx()),
-              )
-            }
+            .then(
+              LiquidBarBackdropElement(
+                backdrop = backdrop,
+                pillBackdropLayer = pillBackdropLayer,
+                effectController = effectController,
+                activeListState = activeListState,
+                blurPx = blurPx,
+                pillRadiusPx = pillRadiusPx,
+                activeXPx = activeXPx,
+                activeWidthPx = activeWidthPx,
+                isDark = palette.isDark,
+                fallbackGlassBrush = fallbackGlassBrush,
+                chromaticBorderBrush = chromaticBorderBrush,
+                strokeOffsetPx = strokeOffsetPx,
+                strokeWidthPx = strokeWidthPx,
+              ),
+            )
             .border(0.75.dp, palette.glassOuterBorder, pillShape)
             .padding(5.dp),
       ) {
