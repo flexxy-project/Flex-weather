@@ -101,14 +101,39 @@ interface OpenMeteoGeocodingApi {
 }
 
 interface RawJsonApi {
-  @GET suspend fun getRaw(@Url url: String): ResponseBody
+  @retrofit2.http.Headers(
+    "Cache-Control: no-cache, no-store",
+    "Pragma: no-cache",
+    "User-Agent: WeatherGlassAndroidUpdater/1.0",
+  )
+  @GET
+  suspend fun getRaw(@Url url: String): ResponseBody
 
   @retrofit2.http.Headers(
     "Accept: application/vnd.github+json",
+    "Cache-Control: no-cache, no-store",
+    "Pragma: no-cache",
     "User-Agent: WeatherGlassAndroidUpdater/1.0",
   )
   @GET
   suspend fun getGitHubJson(@Url url: String): ResponseBody
+
+  @retrofit2.http.Headers(
+    "Accept: application/vnd.github.raw+json",
+    "Cache-Control: no-cache, no-store",
+    "Pragma: no-cache",
+    "User-Agent: WeatherGlassAndroidUpdater/1.0",
+  )
+  @GET
+  suspend fun getGitHubRawFile(@Url url: String): ResponseBody
+
+  @retrofit2.http.Headers(
+    "Cache-Control: no-cache, no-store",
+    "Pragma: no-cache",
+    "User-Agent: WeatherGlassAndroidUpdater/1.0",
+  )
+  @retrofit2.http.HEAD
+  suspend fun headRedirect(@Url url: String): retrofit2.Response<Void>
 }
 
 object NetworkClient {

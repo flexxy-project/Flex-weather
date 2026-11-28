@@ -1837,17 +1837,58 @@ class ExampleRobolectricTest {
     assertEquals(null, com.example.update.AppUpdateChecker.parseGitHubReleaseJson(draftJson))
 
     val versionJson =
-      """
-      {
-        "versionName": "1.0.5",
-        "changelog": "Обновление через файл version.json"
-      }
-      """.trimIndent()
+      "\uFEFF" +
+        """
+        {
+          "versionName": "1.0.5",
+          "versionCode": 6,
+          "changelog": "Обновление через файл version.json"
+        }
+        """.trimIndent()
     val parsedFile = com.example.update.AppUpdateChecker.parseVersionJson(versionJson, "user/repo")
     assertNotNull(parsedFile)
     assertEquals("v1.0.5", parsedFile?.tagName)
     assertEquals("1.0.5", parsedFile?.versionName)
+    assertEquals(6, parsedFile?.versionCode)
     assertEquals("https://github.com/user/repo", parsedFile?.releasePageUrl)
+
+    assertTrue(com.example.update.AppUpdateChecker.isRemoteVersionNewer("release-1.0.2", "1.0.0"))
+    assertTrue(com.example.update.AppUpdateChecker.isRemoteVersionNewer("v1.0.3-beta", "1.0.2"))
+    assertTrue(
+      com.example.update.AppUpdateChecker.isRemoteVersionNewer(
+        remoteTagOrVersion = "1.0.0",
+        currentVersion = "1.0.0",
+        remoteVersionCode = 2,
+        currentVersionCode = 1,
+      )
+    )
+
+    val releasesArrayJson =
+      """
+      [
+        {
+          "tag_name": "v1.0.1",
+          "draft": false,
+          "prerelease": true,
+          "html_url": "https://github.com/user/repo/releases/tag/v1.0.1",
+          "body": "Предрелизный патч"
+        }
+      ]
+      """.trimIndent()
+    val parsedPre = com.example.update.AppUpdateChecker.parseGitHubReleasesArrayJson(releasesArrayJson)
+    assertEquals("1.0.1", parsedPre?.versionName)
+
+    val tagsJson = """[{"name":"v1.0.0"},{"name":"v1.0.4"}]"""
+    val parsedTag = com.example.update.AppUpdateChecker.parseGitHubTagsArrayJson(tagsJson, "user/repo")
+    assertEquals("1.0.4", parsedTag?.versionName)
+    assertEquals("https://github.com/user/repo/releases/tag/v1.0.4", parsedTag?.releasePageUrl)
+
+    val parsedRedirect =
+      com.example.update.AppUpdateChecker.parseReleaseRedirectUrl(
+        "https://github.com/user/repo/releases/tag/v1.2.0",
+        "user/repo",
+      )
+    assertEquals("1.2.0", parsedRedirect?.versionName)
   }
 
   @Test

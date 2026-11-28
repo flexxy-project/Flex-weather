@@ -194,9 +194,12 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
   private var loadJob: Job? = null
   private var kpLoadJob: Job? = null
   private var searchJob: Job? = null
+  private var updateCheckJob: Job? = null
   @Volatile private var appInForeground: Boolean = true
   @Volatile private var lastWeatherSuccessMillis: Long = initialCachedEnsemble?.updatedAtMillis ?: 0L
   @Volatile private var lastKpSuccessMillis: Long = initialCachedKp?.updatedAtMillis ?: 0L
+  @Volatile private var lastUpdateCheckAttemptMillis: Long = 0L
+  @Volatile private var lastUpdateCheckSucceeded: Boolean = false
 
   private data class EphemeralState(
     val isRefreshing: Boolean = false,
@@ -318,7 +321,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     if (AppUpdateChecker.shouldRunAutoCheck(getApplication())) {
       viewModelScope.launch {
-        delay(1_200L)
+        delay(800L)
         checkForUpdates(manual = false)
       }
     }
@@ -349,6 +352,14 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
       }
       if (moonPhasesFlow.value.isEmpty()) {
         loadMoonPhases()
+      }
+      val autoUpdateIntervalMs = 2 * 60 * 1000L
+      if (
+        AppUpdateChecker.shouldRunAutoCheck(getApplication()) &&
+        ephemeralFlow.value.availableUpdate == null &&
+        (!lastUpdateCheckSucceeded || now - lastUpdateCheckAttemptMillis >= autoUpdateIntervalMs)
+      ) {
+        checkForUpdates(manual = false)
       }
     }
   }
@@ -444,6 +455,14 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
           }
           if (userInitiated) {
             loadMoonPhases(forceRefresh = true)
+          }
+          if (
+            !lastUpdateCheckSucceeded &&
+            AppUpdateChecker.shouldRunAutoCheck(getApplication()) &&
+            ephemeralFlow.value.availableUpdate == null &&
+            System.currentTimeMillis() - lastUpdateCheckAttemptMillis >= 8_000L
+          ) {
+            checkForUpdates(manual = false)
           }
         }.onFailure { err ->
           ephemeralFlow.update { it.copy(isRefreshing = false) }
@@ -983,54 +1002,65 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
   }
 
   fun checkForUpdates(manual: Boolean) {
-    if (ephemeralFlow.value.isCheckingUpdate) return
+    if (!manual && ephemeralFlow.value.isCheckingUpdate) return
     if (manual) {
+      updateCheckJob?.cancel()
       playHaptic(UiHaptic.TAP)
       playSound(UiSound.TAP)
     }
-    viewModelScope.launch {
-      ephemeralFlow.update {
-        it.copy(
-          isCheckingUpdate = true,
-          updateStatusMessage = if (manual) "Проверяю обновления…" else it.updateStatusMessage,
-        )
+    lastUpdateCheckAttemptMillis = System.currentTimeMillis()
+    updateCheckJob =
+      viewModelScope.launch {
+        ephemeralFlow.update {
+          it.copy(
+            isCheckingUpdate = true,
+            updateStatusMessage = if (manual) "Проверяю обновления…" else it.updateStatusMessage,
+          )
+        }
+        when (val result = AppUpdateChecker.checkLatestRelease(getApplication(), manual = manual)) {
+          is UpdateCheckResult.UpdateAvailable -> {
+            lastUpdateCheckSucceeded = true
+            ephemeralFlow.update {
+              it.copy(
+                isCheckingUpdate = false,
+                availableUpdate = result.release,
+                updateStatusMessage = "Доступна версия ${result.release.versionName}",
+              )
+            }
+          }
+          is UpdateCheckResult.UpToDate -> {
+            lastUpdateCheckSucceeded = true
+            ephemeralFlow.update {
+              it.copy(
+                isCheckingUpdate = false,
+                updateStatusMessage =
+                  if (manual) "Установлена актуальная версия (v${result.currentVersion})"
+                  else it.updateStatusMessage,
+              )
+            }
+          }
+          UpdateCheckResult.NotConfigured -> {
+            lastUpdateCheckSucceeded = true
+            ephemeralFlow.update {
+              it.copy(
+                isCheckingUpdate = false,
+                updateStatusMessage = if (manual) "Репозиторий GitHub для автообновлений не подключён" else null,
+              )
+            }
+          }
+          is UpdateCheckResult.Error -> {
+            lastUpdateCheckSucceeded = false
+            ephemeralFlow.update {
+              it.copy(
+                isCheckingUpdate = false,
+                updateStatusMessage =
+                  if (manual) "${result.message} (локальная v${AppUpdateChecker.currentVersionName()})"
+                  else it.updateStatusMessage,
+              )
+            }
+          }
+        }
       }
-      when (val result = AppUpdateChecker.checkLatestRelease(getApplication(), manual = manual)) {
-        is UpdateCheckResult.UpdateAvailable -> {
-          ephemeralFlow.update {
-            it.copy(
-              isCheckingUpdate = false,
-              availableUpdate = result.release,
-              updateStatusMessage = "Доступна версия ${result.release.versionName}",
-            )
-          }
-        }
-        is UpdateCheckResult.UpToDate -> {
-          ephemeralFlow.update {
-            it.copy(
-              isCheckingUpdate = false,
-              updateStatusMessage = if (manual) "Установлена актуальная версия" else it.updateStatusMessage,
-            )
-          }
-        }
-        UpdateCheckResult.NotConfigured -> {
-          ephemeralFlow.update {
-            it.copy(
-              isCheckingUpdate = false,
-              updateStatusMessage = if (manual) "Репозиторий GitHub для автообновлений не подключён" else null,
-            )
-          }
-        }
-        is UpdateCheckResult.Error -> {
-          ephemeralFlow.update {
-            it.copy(
-              isCheckingUpdate = false,
-              updateStatusMessage = if (manual) result.message else it.updateStatusMessage,
-            )
-          }
-        }
-      }
-    }
   }
 
   fun dismissUpdatePrompt() {
